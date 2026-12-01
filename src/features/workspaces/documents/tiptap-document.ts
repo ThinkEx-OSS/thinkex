@@ -40,12 +40,16 @@ export function coerceTiptapDocumentJson(value: unknown): TiptapDocumentJson {
 }
 
 export function coerceTiptapDocumentProjection(value: unknown): TiptapDocumentProjection {
-	return normalizeTiptapDocumentJson(stripUndefinedFromTiptapJson(value));
+	return normalizeTiptapDocumentJson(sanitizeTiptapJsonValue(value));
 }
 
-function stripUndefinedFromTiptapJson(value: unknown): unknown {
+function sanitizeTiptapJsonValue(value: unknown): unknown {
 	if (value === undefined) {
 		return undefined;
+	}
+
+	if (typeof value === "string") {
+		return stripUnstorableCharacters(value);
 	}
 
 	if (value === null || typeof value !== "object") {
@@ -53,7 +57,9 @@ function stripUndefinedFromTiptapJson(value: unknown): unknown {
 	}
 
 	if (Array.isArray(value)) {
-		return value.map(stripUndefinedFromTiptapJson).filter((entry) => entry !== undefined);
+		return value
+			.map(sanitizeTiptapJsonValue)
+			.filter((entry) => entry !== undefined && !isEmptyTextNode(entry));
 	}
 
 	const sanitized: Record<string, unknown> = {};
@@ -63,10 +69,29 @@ function stripUndefinedFromTiptapJson(value: unknown): unknown {
 			continue;
 		}
 
-		sanitized[key] = stripUndefinedFromTiptapJson(entry);
+		sanitized[key] = sanitizeTiptapJsonValue(entry);
 	}
 
 	return sanitized;
+}
+
+/**
+ * PostgreSQL rejects U+0000 in text and jsonb values with "unsupported Unicode
+ * escape sequence", which aborts the statement that stores the document. NUL
+ * bytes reach the ingest from text files saved as UTF-16 or truncated text.
+ */
+function stripUnstorableCharacters(value: string) {
+	return value.replaceAll("\u0000", "");
+}
+
+// A text node that is empty after the strip makes ProseMirror reject the whole
+// document, and document repair then replaces it with an empty one.
+function isEmptyTextNode(value: unknown) {
+	return isRecord(value) && value.type === "text" && !hasTextContent(value.text);
+}
+
+function hasTextContent(value: unknown): value is string {
+	return typeof value === "string" && value.length > 0;
 }
 
 function normalizeTiptapDocumentJson(value: unknown): TiptapDocumentProjection {
