@@ -10,6 +10,7 @@ import {
 	logOperationalEvent,
 	recordOperationalFailure,
 } from "#/integrations/observability/operational-events";
+import { buildOperationalErrorFields } from "#/integrations/observability/operational-error";
 import { capturePostHogServerEvent } from "#/integrations/posthog/server";
 import { getTelemetryRuntimeContext } from "#/integrations/posthog/server-context";
 import type { PostHogTelemetryScheduler } from "#/integrations/posthog/scheduler";
@@ -108,7 +109,10 @@ export function recordWorkspaceFileExtractionOutcome(input: {
 		workspace_id: input.params.workspaceId,
 		enhancement_error_type:
 			input.enhancement.outcome === "error" ? getErrorType(input.enhancement.error) : null,
-		enhancement_error_message: null,
+		enhancement_error_message:
+			input.enhancement.outcome === "error"
+				? (buildOperationalErrorFields(input.enhancement.error).error_message ?? null)
+				: null,
 		enhancement_outcome: input.enhancement.outcome,
 		enhancement_duration_ms: input.enhancement.durationMs,
 		enhancement_queued_ms:
@@ -135,6 +139,7 @@ export function recordWorkspaceFileExtractionOutcome(input: {
 		});
 	} else {
 		logOperationalEvent({
+			error: input.enhancement.outcome === "error" ? input.enhancement.error : undefined,
 			event: "workspace_file_extraction",
 			fields,
 			outcome,
