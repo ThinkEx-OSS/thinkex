@@ -309,7 +309,10 @@ export const oauthClientResource = pgTable(
 		createdAt: timestamp("created_at", { withTimezone: true }),
 	},
 	(table) => [
-		index("oauth_client_resource_client_id_idx").on(table.clientId),
+		uniqueIndex("oauth_client_resource_client_id_resource_id_unique").on(
+			table.clientId,
+			table.resourceId,
+		),
 		index("oauth_client_resource_resource_id_idx").on(table.resourceId),
 	],
 );
