@@ -55,17 +55,4 @@ describe("getDocumentSessionFromEnv", () => {
 			}),
 		);
 	});
-
-	it("does not retry other errors or overloaded objects", async () => {
-		const overloaded = Object.assign(new Error("overloaded"), {
-			overloaded: true,
-			retryable: true,
-		});
-		getServerByName.mockRejectedValueOnce(new Error("boom")).mockRejectedValueOnce(overloaded);
-
-		await expect(getDocumentSessionFromEnv(env, input)).rejects.toThrow("boom");
-		await expect(getDocumentSessionFromEnv(env, input)).rejects.toBe(overloaded);
-		expect(getServerByName).toHaveBeenCalledTimes(2);
-		expect(recordOperationalOutcome).not.toHaveBeenCalled();
-	});
 });

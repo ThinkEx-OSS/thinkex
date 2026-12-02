@@ -97,6 +97,8 @@ export function captureAiChatGeneration(input: AiChatGenerationTelemetry) {
 			task: input.task,
 			workspace_id: input.workspaceId,
 			thread_id: input.threadId,
+			// The chat-quality eval filters on this so it never grades a stripped turn.
+			content_captured: input.includeContent,
 			...(input.requestedModel ? { requested_model: input.requestedModel } : {}),
 			...(input.outcome ? { outcome: input.outcome } : {}),
 			...(input.toolNames && input.toolNames.length > 0 ? { tool_names: input.toolNames } : {}),
