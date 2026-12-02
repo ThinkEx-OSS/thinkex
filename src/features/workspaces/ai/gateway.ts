@@ -17,25 +17,36 @@ import {
 // has no framework dependencies; the comments carry over because the tuning
 // rationale is unchanged.
 
-export const AI_THREAD_TITLE_GATEWAY_MODEL = "google/gemini-2.5-flash-lite";
+export const AI_THREAD_TITLE_GATEWAY_MODEL = "google/gemini-3.5-flash-lite";
 
 type WorkspaceAiProviderOptions = NonNullable<
 	Parameters<typeof generateText>[0]["providerOptions"]
 >;
 
+/** Which job, conversation and user a model call belongs to, as Rudimint records it. */
+export type RudimintCapture = {
+	task: string;
+	session?: string;
+	user?: string;
+	metadata?: Record<string, string | undefined>;
+};
+
 export function getWorkspaceAiLanguageModel(
 	modelId: ReturnType<typeof resolveWorkspaceAiChatModelId>,
 	env: Cloudflare.Env,
+	capture?: RudimintCapture,
 ): LanguageModel {
-	return getWorkspaceAiLanguageModelForGatewayModel(getWorkspaceAiChatModel(modelId), env);
+	return getWorkspaceAiLanguageModelForGatewayModel(getWorkspaceAiChatModel(modelId), env, capture);
 }
 
 export function getWorkspaceAiLanguageModelForGatewayModel(
 	gatewayModel: string,
 	env: Cloudflare.Env,
+	capture?: RudimintCapture,
 ): LanguageModel {
 	const gateway = createGateway({
 		apiKey: getVercelAiGatewayApiKey(env),
+		...getRudimintGatewaySettings(env, capture),
 	});
 
 	return wrapLanguageModel({
@@ -52,7 +63,7 @@ export function getWorkspaceAiGatewayTransportOptions() {
 		// Buy the fast lane where it exists. The gateway only forwards a tier to
 		// OpenAI, Google AI Studio, and Vertex, so this is a no-op on the Claude
 		// primaries and moves the models we actually default to (`auto`/luna, the
-		// Gemini pair, the nano/flash-lite title legs). It is a hint, never a
+		// Gemini pair, the luna/flash-lite title legs). It is a hint, never a
 		// promise: an unsupported model ignores it, and a provider that is out of
 		// priority capacity silently downgrades to standard and bills standard.
 		serviceTier: "priority" as const,
@@ -109,9 +120,9 @@ export function getAIThreadTitleGatewayProviderOptions(): WorkspaceAiProviderOpt
 				`model:${AI_THREAD_TITLE_GATEWAY_MODEL}`,
 			],
 		},
-		// The 2.5-series title model rejects `thinkingLevel`; budget is its knob.
-		google: { thinkingConfig: { thinkingBudget: 0 } },
-		vertex: { thinkingConfig: { thinkingBudget: 0 } },
+		// Keep title generation at the lowest supported thinking level.
+		google: { thinkingConfig: { thinkingLevel: "minimal" } },
+		vertex: { thinkingConfig: { thinkingLevel: "minimal" } },
 		openai: { reasoningEffort: "none" },
 	};
 }
@@ -119,25 +130,56 @@ export function getAIThreadTitleGatewayProviderOptions(): WorkspaceAiProviderOpt
 function getWorkspaceAiReasoningOptions(
 	modelId: ReturnType<typeof resolveWorkspaceAiChatModelId>,
 ): WorkspaceAiProviderOptions {
-	switch (modelId) {
-		case "gemini":
-			return {
-				google: {
-					thinkingConfig: { thinkingLevel: "low" },
-				},
-				vertex: {
-					thinkingConfig: { thinkingLevel: "low" },
-				},
-			};
-		case "gpt-terra":
-			return {
-				openai: {
-					reasoningEffort: "none",
-				},
-			};
-		default:
-			return {};
+	const routeModels = [
+		getWorkspaceAiChatModel(modelId),
+		...getWorkspaceAiGatewayRoutingOptions(modelId).models,
+	];
+
+	return {
+		openai: {
+			reasoningSummary: "detailed",
+			// Sol 6.1 requires reasoning; preserve its existing minimum effort.
+			...(modelId === "gpt-sol" ? { reasoningEffort: "low" } : {}),
+		},
+		google: {
+			thinkingConfig: {
+				includeThoughts: true,
+				...(modelId === "gemini" ? { thinkingLevel: "low" } : {}),
+			},
+		},
+		vertex: {
+			thinkingConfig: {
+				includeThoughts: true,
+				...(modelId === "gemini" ? { thinkingLevel: "low" } : {}),
+			},
+		},
+		// Include Sonnet fallbacks, but never send adaptive thinking to Haiku.
+		...(routeModels.includes("anthropic/claude-sonnet-5.5")
+			? { anthropic: { thinking: { type: "adaptive", display: "summarized" } } }
+			: {}),
+	};
+}
+
+// Rudimint forwards each call to Vercel AI Gateway unchanged and keeps a copy for
+// evaluation and training. Without RUDIMINT_KEY, calls go to Vercel directly.
+const RUDIMINT_GATEWAY_URL = "https://api.rudimint.com/vercel/v4/ai";
+
+function getRudimintGatewaySettings(env: Cloudflare.Env, capture?: RudimintCapture) {
+	const key = (env as { RUDIMINT_KEY?: string }).RUDIMINT_KEY ?? process.env.RUDIMINT_KEY;
+
+	if (!key) {
+		return {};
 	}
+
+	const headers: Record<string, string> = { "x-rudimint-key": key };
+	if (capture) {
+		headers["x-rudimint-task"] = capture.task;
+		if (capture.session) headers["x-rudimint-session"] = capture.session;
+		if (capture.user) headers["x-rudimint-user"] = capture.user;
+		if (capture.metadata) headers["x-rudimint-metadata"] = JSON.stringify(capture.metadata);
+	}
+
+	return { baseURL: RUDIMINT_GATEWAY_URL, headers };
 }
 
 function getVercelAiGatewayApiKey(env: Cloudflare.Env) {
@@ -151,7 +193,11 @@ function getVercelAiGatewayApiKey(env: Cloudflare.Env) {
 	return apiKey;
 }
 
-export async function generateAIThreadTitle(input: { env: Cloudflare.Env; messages: UIMessage[] }) {
+export async function generateAIThreadTitle(input: {
+	env: Cloudflare.Env;
+	messages: UIMessage[];
+	capture?: RudimintCapture;
+}) {
 	const firstUserMessage = getFirstUserMessageText(input.messages);
 
 	if (!firstUserMessage) {
@@ -159,7 +205,11 @@ export async function generateAIThreadTitle(input: { env: Cloudflare.Env; messag
 	}
 
 	const result = await generateText({
-		model: getWorkspaceAiLanguageModelForGatewayModel(AI_THREAD_TITLE_GATEWAY_MODEL, input.env),
+		model: getWorkspaceAiLanguageModelForGatewayModel(
+			AI_THREAD_TITLE_GATEWAY_MODEL,
+			input.env,
+			input.capture,
+		),
 		providerOptions: getAIThreadTitleGatewayProviderOptions(),
 		instructions:
 			"Produce a concise chat title for the user message. Two to six words. No quotes, no trailing punctuation.",
