@@ -96,13 +96,13 @@
 			"GOOGLE_CLIENT_ID",
 			"GOOGLE_CLIENT_SECRET",
 			"FIRECRAWL_API_KEY",
-			"LLAMA_CLOUD_API_KEY",
 			"AI_GATEWAY_API_KEY",
 			"AUTUMN_SECRET_KEY",
 			"R2_ACCOUNT_ID",
 			"R2_ACCESS_KEY_ID",
 			"R2_SECRET_ACCESS_KEY",
 			"WORKSPACE_UPLOAD_TOKEN_SECRET",
+			"RUDIMINT_KEY",
 		],
 	},
 	"workflows": [
@@ -110,6 +110,11 @@
 			"name": "workspace-file-extraction",
 			"binding": "WORKSPACE_FILE_EXTRACTION_WORKFLOW",
 			"class_name": "WorkspaceFileExtractionWorkflow",
+		},
+		{
+			"name": "recording-transcription",
+			"binding": "RECORDING_TRANSCRIPTION_WORKFLOW",
+			"class_name": "RecordingTranscriptionWorkflow",
 		},
 	],
 	"containers": [
@@ -123,7 +128,7 @@
 			"class_name": "WorkspaceFileProcessor",
 			"image": "./containers/liteparse/Dockerfile",
 			"instance_type": "standard-2",
-			"max_instances": 4,
+			"max_instances": 2,
 		},
 	],
 	"upload_source_maps": true,
@@ -244,13 +249,13 @@
 					"GOOGLE_CLIENT_ID",
 					"GOOGLE_CLIENT_SECRET",
 					"FIRECRAWL_API_KEY",
-					"LLAMA_CLOUD_API_KEY",
 					"AI_GATEWAY_API_KEY",
 					"AUTUMN_SECRET_KEY",
 					"R2_ACCOUNT_ID",
 					"R2_ACCESS_KEY_ID",
 					"R2_SECRET_ACCESS_KEY",
 					"WORKSPACE_UPLOAD_TOKEN_SECRET",
+					"RUDIMINT_KEY",
 				],
 			},
 			"ai": {
@@ -287,6 +292,11 @@
 					"binding": "WORKSPACE_FILE_EXTRACTION_WORKFLOW",
 					"class_name": "WorkspaceFileExtractionWorkflow",
 				},
+				{
+					"name": "recording-transcription-staging",
+					"binding": "RECORDING_TRANSCRIPTION_WORKFLOW",
+					"class_name": "RecordingTranscriptionWorkflow",
+				},
 			],
 			"containers": [
 				{
@@ -299,7 +309,7 @@
 					"class_name": "WorkspaceFileProcessor",
 					"image": "registry.cloudflare.com/676650ed1ca37ffdeba997fb2a7fa24a/thinkex-liteparsepdfextractor-production@sha256:6f5ce1241aa607fd4b12588656aa587974352fe4a0eff3f0e526dbf78a78da49",
 					"instance_type": "standard-2",
-					"max_instances": 4,
+					"max_instances": 2,
 				},
 			],
 			"durable_objects": {
@@ -355,13 +365,13 @@
 					"GOOGLE_CLIENT_ID",
 					"GOOGLE_CLIENT_SECRET",
 					"FIRECRAWL_API_KEY",
-					"LLAMA_CLOUD_API_KEY",
 					"AI_GATEWAY_API_KEY",
 					"AUTUMN_PROD_SECRET_KEY",
 					"R2_ACCOUNT_ID",
 					"R2_ACCESS_KEY_ID",
 					"R2_SECRET_ACCESS_KEY",
 					"WORKSPACE_UPLOAD_TOKEN_SECRET",
+					"RUDIMINT_KEY",
 				],
 			},
 			"ai": {
@@ -398,6 +408,11 @@
 					"binding": "WORKSPACE_FILE_EXTRACTION_WORKFLOW",
 					"class_name": "WorkspaceFileExtractionWorkflow",
 				},
+				{
+					"name": "recording-transcription",
+					"binding": "RECORDING_TRANSCRIPTION_WORKFLOW",
+					"class_name": "RecordingTranscriptionWorkflow",
+				},
 			],
 			"containers": [
 				{
@@ -410,7 +425,7 @@
 					"class_name": "WorkspaceFileProcessor",
 					"image": "registry.cloudflare.com/676650ed1ca37ffdeba997fb2a7fa24a/thinkex-liteparsepdfextractor-production@sha256:6f5ce1241aa607fd4b12588656aa587974352fe4a0eff3f0e526dbf78a78da49",
 					"instance_type": "standard-2",
-					"max_instances": 4,
+					"max_instances": 2,
 					"name": "thinkex-liteparsepdfextractor-production",
 				},
 			],
