@@ -153,6 +153,7 @@ describe("createAiChatTurnTelemetry", () => {
 				has_visible_text: false,
 				is_final_step: false,
 				turn_status: "complete",
+				content_captured: false,
 				tool_names: ["workspace_search"],
 			},
 		});
@@ -166,6 +167,7 @@ describe("createAiChatTurnTelemetry", () => {
 				has_visible_text: true,
 				is_final_step: true,
 				turn_status: "complete",
+				content_captured: true,
 			},
 		});
 		expect(mocks.captureEvent).toHaveBeenCalledWith(
