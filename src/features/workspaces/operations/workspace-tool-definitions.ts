@@ -18,6 +18,7 @@ import {
 	workspaceDeleteItemsOutputSchema,
 	workspaceEditItemInputExamples,
 	workspaceEditItemInputSchema,
+	workspaceEditItemModelInputSchema,
 	workspaceEditItemOutputSchema,
 	workspaceLinkItemsInputExamples,
 	workspaceLinkItemsInputSchema,
@@ -81,6 +82,7 @@ type WorkspaceToolDefinition<
 	) => Promise<z.output<TOutputSchema>>;
 	inputExamples: Array<{ input: z.input<TInputSchema> }>;
 	inputSchema: TInputSchema;
+	modelInputSchema?: z.ZodType;
 	name: TName;
 	outputSchema: TOutputSchema;
 	summarizeResult: (result: z.output<TOutputSchema>) => WorkspaceOperationSummary;
@@ -166,7 +168,7 @@ export const workspaceToolDefinitions = [
 		name: "workspace_read_items",
 		access: "read",
 		description:
-			"Read ThinkEx documents, flashcard sets, quizzes, and extracted files. Every item is an ordered list of units — document blocks, cards, questions, or physical pages — and every result names the numbered units it covered plus the total, so continue by requesting the next range: mode entries for blocks, cards, or questions; mode pages for file pages. mode start returns the first chunk. Each result carries the item's durable ref, and blocks, cards, and questions carry unit refs with a current .r_ revision — copy them exactly into edits, and cite as ref or ref/unit. Use mode ref with an address to read one unit in full; that is how elided widget source is fetched before editing. Flashcard reads include the current user's study progress (again means missed; hard, good, and easy mean got it). Quiz reads return options in user-visible order with the correct one marked, plus the user's answers and score.",
+			"Read ThinkEx documents, recordings, flashcard sets, quizzes, and extracted files. mode start returns the first chunk and its location. Continue with mode entries for document blocks, five-minute recording transcript sections, cards, or questions; use mode pages for file pages. Each result says which numbered units it returned and the total. Each result also carries the item's durable ref, while blocks, cards, and questions carry revisioned unit refs to copy exactly into edits or citations. Use mode ref to read one addressed unit in full. Flashcard and quiz reads include the current user's study progress.",
 		inputSchema: workspaceReadItemsInputSchema,
 		inputExamples: workspaceReadItemsInputExamples,
 		outputSchema: workspaceReadItemsOutputSchema,
@@ -247,6 +249,7 @@ export const workspaceToolDefinitions = [
 		description:
 			"Edit one document, flashcard set, or quiz by absolute path. Read it first, then copy each target's exact unit ref (like b_x7Kp2Qa9x8Lm.r_4f2a1b) from that read; the .r_ revision is how a stale edit fails loudly instead of hitting the wrong content. Flashcard and quiz edits apply immediately; document edits retain their review flow. Use workspace_link_items for item-level relationships.",
 		inputSchema: workspaceEditItemInputSchema,
+		modelInputSchema: workspaceEditItemModelInputSchema,
 		inputExamples: workspaceEditItemInputExamples,
 		outputSchema: workspaceEditItemOutputSchema,
 		summarizeResult: summarizeWorkspaceAppliedResult,
