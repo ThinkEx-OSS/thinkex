@@ -1,0 +1,2 @@
+DROP INDEX "oauth_client_resource_client_id_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "oauth_client_resource_client_id_resource_id_unique" ON "oauth_client_resource" USING btree ("client_id","resource_id");
