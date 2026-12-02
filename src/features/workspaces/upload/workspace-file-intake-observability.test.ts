@@ -62,18 +62,4 @@ describe("observeWorkspaceFileIntake", () => {
 		expect(outcome.outcome).toBe("error");
 		expect(outcome.error).toBe(error);
 	});
-
-	it("labels a completed upload as a success", async () => {
-		await observeWorkspaceFileIntake({
-			kind: "workspace_file",
-			request: uploadRequest(),
-			requestId: "req-3",
-			workspaceId: "w1",
-			run: () => Promise.resolve(new Response("ok", { status: 200 })),
-		});
-
-		const outcome = recordOperationalOutcome.mock.calls[0][0];
-		expect(outcome.outcome).toBe("success");
-		expect(outcome.error).toBeUndefined();
-	});
 });

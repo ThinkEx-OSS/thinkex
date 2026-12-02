@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 
+import { WorkspaceFileConversionError } from "#/features/workspaces/conversion/errors";
 import type { JsonValue } from "#/features/workspaces/contracts";
 import {
 	resolveCodeLanguageFromFileName,
@@ -85,8 +86,7 @@ function createDelimitedTableImporter(input: {
 		fileNames: [],
 		mimes: input.mimes,
 		async importFile(file) {
-			const bytes = new Uint8Array(await file.arrayBuffer());
-			const table = parseDelimitedTable(bytes, { delimiter: input.delimiter });
+			const table = parseDelimitedTable(await readTextFile(file), { delimiter: input.delimiter });
 			const markdown = serializeDelimitedRowsToMarkdown(table.rows, table.totalColumns);
 			const projection = parseMarkdownToTiptapDocumentProjection(markdown);
 
@@ -109,12 +109,15 @@ async function importCodeFile(file: File): Promise<WorkspaceDocumentCreateConten
 	const language = resolveCodeLanguageFromFileName(file.name);
 
 	if (!language) {
-		throw new Error("Code file language is not supported.");
+		throw new WorkspaceFileConversionError(
+			"Code file language is not supported.",
+			"This code file's language isn't supported yet.",
+		);
 	}
 
 	return {
 		initialContent: stringifyTiptapDocumentJson(
-			codeTextToTiptapDocument(await file.text(), language),
+			codeTextToTiptapDocument(await readTextFile(file), language),
 		),
 		metadataJson: {
 			codeLanguage: language,
@@ -127,7 +130,7 @@ async function importCodeFile(file: File): Promise<WorkspaceDocumentCreateConten
 }
 
 async function importMarkdownFile(file: File): Promise<WorkspaceDocumentCreateContent> {
-	const markdown = await file.text();
+	const markdown = await readTextFile(file);
 	const projection = parseMarkdownToTiptapDocumentProjection(markdown);
 
 	return {
@@ -143,7 +146,7 @@ async function importMarkdownFile(file: File): Promise<WorkspaceDocumentCreateCo
 }
 
 async function importPlainTextFile(file: File): Promise<WorkspaceDocumentCreateContent> {
-	const text = await file.text();
+	const text = await readTextFile(file);
 
 	return {
 		initialContent: stringifyTiptapDocumentJson(plainTextToTiptapDocument(text)),
@@ -174,8 +177,23 @@ function codeTextToTiptapDocument(
 	};
 }
 
-function parseDelimitedTable(bytes: Uint8Array, options: { delimiter?: string }) {
-	const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+/**
+ * Decodes an uploaded text file, honoring a UTF-16 byte-order mark (what
+ * Windows Notepad writes for "Unicode"). `File.text()` always decodes UTF-8,
+ * which turns UTF-16 into text interleaved with NUL characters.
+ */
+async function readTextFile(file: File) {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	const encoding =
+		bytes[0] === 0xff && bytes[1] === 0xfe
+			? "utf-16le"
+			: bytes[0] === 0xfe && bytes[1] === 0xff
+				? "utf-16be"
+				: "utf-8";
+	return new TextDecoder(encoding).decode(bytes);
+}
+
+function parseDelimitedTable(text: string, options: { delimiter?: string }) {
 	const rows: string[][] = [];
 	let totalColumns = 0;
 	let parseError: string | null = null;
@@ -198,11 +216,17 @@ function parseDelimitedTable(bytes: Uint8Array, options: { delimiter?: string })
 	});
 
 	if (parseError) {
-		throw new Error(parseError);
+		throw new WorkspaceFileConversionError(
+			parseError,
+			"This table file couldn't be read. Check that it is valid CSV or TSV.",
+		);
 	}
 
 	if (rows.length === 0) {
-		throw new Error("Imported table did not contain any rows.");
+		throw new WorkspaceFileConversionError(
+			"Imported table did not contain any rows.",
+			"This table file is empty.",
+		);
 	}
 
 	return { rows, totalColumns };
