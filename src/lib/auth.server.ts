@@ -179,7 +179,7 @@ async function transferAnonymousUserData(
 	});
 }
 
-function createAuth(database: Db, env: AuthRuntimeEnv) {
+export function createAuth(database: Db, env: AuthRuntimeEnv) {
 	const baseURL = getAuthBaseURL();
 	const appOrigin =
 		typeof baseURL === "string" ? baseURL : (baseURL.fallback ?? "http://localhost:3000");
