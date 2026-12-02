@@ -76,9 +76,9 @@ function sanitizeTiptapJsonValue(value: unknown): unknown {
 }
 
 /**
- * PostgreSQL rejects U+0000 in text and jsonb values with "unsupported Unicode
- * escape sequence", which aborts the statement that stores the document. NUL
- * bytes reach the ingest from text files saved as UTF-16 or truncated text.
+ * PostgreSQL rejects U+0000 in text and jsonb values, which aborts the statement
+ * that stores the document. NUL still arrives from files such as UTF-16 without a
+ * byte-order mark, so every stored document drops it here.
  */
 function stripUnstorableCharacters(value: string) {
 	return value.replaceAll("\u0000", "");

@@ -62,8 +62,6 @@ export async function observeWorkspaceFileIntake(input: {
 
 		recordOperationalOutcome({
 			distinctId: observation.userId,
-			// Only forward genuine failures to exception capture. A rejection is a
-			// client-caused 4xx that the route handled as designed.
 			error: outcome === "error" ? observation.error : undefined,
 			event: "workspace_file_intake",
 			fields: { ...fields, user_id: observation.userId },
@@ -91,8 +89,8 @@ function getFileIntakeOutcome(
 		return "success";
 	}
 
-	// A client-caused rejection carries a 4xx status. It counts in the intake
-	// event but is not a server failure, so keep it separate from "error".
+	// A 4xx is a client-caused rejection the route handled, not a server failure,
+	// so it stays out of exception capture.
 	if (response && response.status >= 400 && response.status < 500) {
 		return "rejected";
 	}
