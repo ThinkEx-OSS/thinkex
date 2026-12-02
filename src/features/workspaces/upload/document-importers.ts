@@ -72,26 +72,6 @@ export const workspaceDocumentImportFormats: readonly WorkspaceDocumentImportFor
 	},
 ];
 
-// The importer is chosen from the reported file name and MIME type, so a misrouted or
-// damaged file reaches it and throws a raw error. Translate that into a conversion error
-// so the upload route returns a readable 422 and records the underlying cause, instead of
-// an opaque 500 that drops the cause.
-export async function importWorkspaceDocument(
-	format: WorkspaceDocumentImportFormat,
-	file: File,
-): Promise<WorkspaceDocumentCreateContent> {
-	try {
-		return await format.importFile(file);
-	} catch (error) {
-		throw new WorkspaceFileConversionError(
-			`Workspace document import failed for format "${format.id}".`,
-			"This file could not be imported. It may be damaged or in a format we can't read.",
-			"conversion_failed",
-			{ cause: error },
-		);
-	}
-}
-
 function createDelimitedTableImporter(input: {
 	id: "csv" | "tsv";
 	label: string;
@@ -130,7 +110,10 @@ async function importCodeFile(file: File): Promise<WorkspaceDocumentCreateConten
 	const language = resolveCodeLanguageFromFileName(file.name);
 
 	if (!language) {
-		throw new Error("Code file language is not supported.");
+		throw new WorkspaceFileConversionError(
+			"Code file language is not supported.",
+			"This code file's language isn't supported yet.",
+		);
 	}
 
 	return {
@@ -219,11 +202,17 @@ function parseDelimitedTable(bytes: Uint8Array, options: { delimiter?: string })
 	});
 
 	if (parseError) {
-		throw new Error(parseError);
+		throw new WorkspaceFileConversionError(
+			`Delimited table parse failed: ${parseError}`,
+			"This table file couldn't be read. Check that it is valid CSV or TSV.",
+		);
 	}
 
 	if (rows.length === 0) {
-		throw new Error("Imported table did not contain any rows.");
+		throw new WorkspaceFileConversionError(
+			"Imported table did not contain any rows.",
+			"This table file is empty.",
+		);
 	}
 
 	return { rows, totalColumns };
