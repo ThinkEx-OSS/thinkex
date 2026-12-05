@@ -173,8 +173,6 @@ export const oauthClient = pgTable(
 		tokenEndpointAuthMethod: text("token_endpoint_auth_method"),
 		grantTypes: jsonb("grant_types").$type<string[]>(),
 		responseTypes: jsonb("response_types").$type<string[]>(),
-		public: boolean("public"),
-		type: text("type"),
 		requirePKCE: boolean("require_pkce"),
 		referenceId: text("reference_id"),
 		metadata: jsonb("metadata").$type<Record<string, unknown>>(),

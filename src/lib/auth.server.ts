@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { anonymous, jwt } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
-import { oauthProvider } from "@better-auth/oauth-provider";
+import { oauthProvider, type OAuthOptions, type Scope } from "@better-auth/oauth-provider";
 import { sql } from "drizzle-orm";
 
 import { getMcpResource, mcpOAuthScopes } from "#/features/mcp/mcp-config";
@@ -235,16 +235,26 @@ export function createAuth(database: Db, env: AuthRuntimeEnv) {
 			oauthProvider({
 				allowDynamicClientRegistration: true,
 				allowUnauthenticatedClientRegistration: true,
+				// MCP clients register without `application_type`. Infer it from the
+				// redirect URIs so native clients (cursor://, loopback http) validate
+				// as native instead of failing the https-only web rules.
+				clientRegistrationDefaultApplicationType: "infer",
 				clientRegistrationDefaultScopes: [...mcpOAuthScopes],
 				consentPage: "/oauth/consent",
 				grantTypes: ["authorization_code", "refresh_token"],
 				loginPage: "/login",
 				scopes: [...mcpOAuthScopes],
-				silenceWarnings: { oauthAuthServerConfig: true },
-				// Keep this to one audience while Better Auth 1.6.x is in use. Its
-				// resource indicator is not bound to the original authorization grant.
-				validAudiences: [mcpResource],
-			}),
+				// The MCP endpoint is the only protected resource, and MCP clients send
+				// it as the RFC 8707 `resource` on every authorize and token request.
+				// Any registered client may request it, so per-client links add nothing.
+				resources: [{ identifier: mcpResource, name: "ThinkEx MCP" }],
+				enforcePerClientResources: false,
+				// Auth is built per request on Workers; seed the resource once per isolate.
+				resourceSeedScope: "process",
+				// `oauthProvider` takes its options as a generic, which skips excess
+				// property checks. `satisfies` restores them, so an option removed in
+				// an upgrade fails the typecheck instead of being silently ignored.
+			} satisfies OAuthOptions<Scope[]>),
 			tanstackStartCookies(),
 		],
 		databaseHooks: {
