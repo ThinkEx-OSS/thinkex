@@ -60,6 +60,8 @@ export const user = pgTable("user", {
 	emailVerified: boolean("email_verified").default(false).notNull(),
 	image: text("image"),
 	isAnonymous: boolean("is_anonymous").default(false),
+	// Mirrors the Autumn plan so other members can see it without a billing call.
+	isPro: boolean("is_pro").default(false).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
 		.defaultNow()

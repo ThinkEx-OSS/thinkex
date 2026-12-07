@@ -26,6 +26,7 @@ export async function listWorkspaceMembers(
 			userId: user.id,
 			name: user.name,
 			image: user.image,
+			isPro: user.isPro,
 			role: workspaceMembers.role,
 		})
 		.from(workspaceMembers)

@@ -8,6 +8,7 @@ import type {
 const USER_ID_HEADER = "x-thinkex-user-id";
 const USER_NAME_HEADER = "x-thinkex-user-name";
 const USER_IMAGE_HEADER = "x-thinkex-user-image";
+const USER_IS_PRO_HEADER = "x-thinkex-user-is-pro";
 
 export function setWorkspaceRoomUserHeaders(
 	request: Request,
@@ -16,6 +17,7 @@ export function setWorkspaceRoomUserHeaders(
 	const headers = new Headers(request.headers);
 	headers.set(USER_ID_HEADER, user.id);
 	headers.set(USER_NAME_HEADER, user.name);
+	headers.set(USER_IS_PRO_HEADER, String(user.isPro));
 
 	if (user.image) {
 		headers.set(USER_IMAGE_HEADER, user.image);
@@ -38,6 +40,7 @@ export function getWorkspaceRoomUserFromHeaders(request: Request) {
 		id: userId,
 		name,
 		image: request.headers.get(USER_IMAGE_HEADER),
+		isPro: request.headers.get(USER_IS_PRO_HEADER) === "true",
 	};
 }
 

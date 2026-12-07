@@ -7,6 +7,7 @@ import {
 	AvatarGroupCount,
 	AvatarImage,
 } from "#/components/ui/avatar";
+import { ProCrown } from "#/features/account/components/ProCrown";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "#/components/ui/hover-card";
 import type { WorkspacePresenceUser } from "#/features/workspaces/realtime/messages";
 import { getAuthSessionQueryOptions } from "#/lib/session-query";
@@ -52,10 +53,12 @@ export function WorkspacePresence({ status, users }: WorkspacePresenceProps) {
 			>
 				<AvatarGroup>
 					{visibleUsers.map((user) => (
-						<Avatar key={user.connectionId} size="sm">
-							<AvatarImage src={user.image ?? undefined} alt="" />
-							<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
-						</Avatar>
+						<ProCrown key={user.connectionId} isPro={user.isPro}>
+							<Avatar size="sm">
+								<AvatarImage src={user.image ?? undefined} alt="" />
+								<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
+							</Avatar>
+						</ProCrown>
 					))}
 					{overflowCount > 0 ? <AvatarGroupCount>+{overflowCount}</AvatarGroupCount> : null}
 				</AvatarGroup>
@@ -67,10 +70,12 @@ export function WorkspacePresence({ status, users }: WorkspacePresenceProps) {
 							key={user.connectionId}
 							className="flex min-w-0 items-center gap-2 rounded-sm px-2 py-1.5"
 						>
-							<Avatar size="sm">
-								<AvatarImage src={user.image ?? undefined} alt="" />
-								<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
-							</Avatar>
+							<ProCrown isPro={user.isPro}>
+								<Avatar size="sm">
+									<AvatarImage src={user.image ?? undefined} alt="" />
+									<AvatarFallback>{getInitials(user.name)}</AvatarFallback>
+								</Avatar>
+							</ProCrown>
 							<p className="min-w-0 truncate text-sm font-medium">{user.name}</p>
 						</div>
 					))}

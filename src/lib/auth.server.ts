@@ -284,6 +284,10 @@ export function createAuth(database: Db, env: AuthRuntimeEnv) {
 			},
 		},
 		user: {
+			// Written only by the billing sync, never by sign-up or profile updates.
+			additionalFields: {
+				isPro: { type: "boolean", defaultValue: false, input: false },
+			},
 			deleteUser: {
 				enabled: true,
 				beforeDelete: async (user) => {

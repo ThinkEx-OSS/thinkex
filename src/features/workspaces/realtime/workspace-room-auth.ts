@@ -52,6 +52,7 @@ export async function routeWorkspaceRoomRequest(request: Request, env: Env) {
 			id: session.user.id,
 			name: session.user.name,
 			image: session.user.image ?? null,
+			isPro: session.user.isPro,
 		};
 		const room = await getAgentByName(env[workspaceRoomAgentName], workspaceId);
 
