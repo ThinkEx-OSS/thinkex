@@ -11,6 +11,9 @@
  * and callers read snake_case fields.
  */
 const AUTUMN_API_BASE_URL = "https://api.useautumn.com/v1";
+// Pinned so an Autumn default bump can't change response shapes under us. The
+// types below were checked against this version's sandbox responses.
+const AUTUMN_API_VERSION = "2.6.0";
 
 export interface AutumnBalance {
 	granted: number;
@@ -61,6 +64,7 @@ async function autumnRequest<TResult>(input: {
 		headers: {
 			authorization: `Bearer ${input.secretKey}`,
 			"content-type": "application/json",
+			"x-api-version": AUTUMN_API_VERSION,
 		},
 		body: JSON.stringify(input.body),
 	});
