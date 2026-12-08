@@ -76,6 +76,9 @@ export const documentAiEditFailureCodes = [
 	"ref_stale",
 ] as const;
 
+const staleRefDetail =
+	"The block changed after the read that issued this ref. Read it again for its current content and ref, then retry.";
+
 export type DocumentAiEdit = z.infer<typeof documentAiEditSchema>;
 export type DocumentAiEditFailureCode = (typeof documentAiEditFailureCodes)[number];
 export type DocumentAiEditResultStatus = "applied" | "failed" | "partial" | "rejected";
@@ -137,7 +140,11 @@ export async function applyDocumentAiEdits(
 			blockIds.push(blockId);
 		}
 		if (invalidRefCode) {
-			failures.push({ code: invalidRefCode, index });
+			failures.push({
+				code: invalidRefCode,
+				...(invalidRefCode === "ref_stale" ? { detail: staleRefDetail } : {}),
+				index,
+			});
 			continue;
 		}
 

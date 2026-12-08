@@ -247,7 +247,7 @@ export const workspaceToolDefinitions = [
 		name: "workspace_edit_item",
 		access: "write",
 		description:
-			"Edit one document, flashcard set, or quiz by absolute path. Read it first, then copy each target's exact unit ref (like b_x7Kp2Qa9x8Lm.r_4f2a1b) from that read; the .r_ revision is how a stale edit fails loudly instead of hitting the wrong content. Flashcard and quiz edits apply immediately; document edits retain their review flow. Use workspace_link_items for item-level relationships.",
+			"Edit one document, flashcard set, or quiz by absolute path. Read it first, then copy each target's exact unit ref (like b_x7Kp2Qa9x8Lm.r_4f2a1b) from that read; the .r_ revision is how a stale edit fails loudly instead of hitting the wrong content. A ref goes stale whenever its unit changes, including through your own earlier edit or the user's, so re-read before editing anything you read in an earlier turn or already edited. Flashcard and quiz edits apply immediately; document edits retain their review flow. Use workspace_link_items for item-level relationships.",
 		inputSchema: workspaceEditItemInputSchema,
 		modelInputSchema: workspaceEditItemModelInputSchema,
 		inputExamples: workspaceEditItemInputExamples,
