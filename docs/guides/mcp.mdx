@@ -73,6 +73,8 @@ Your client must support remote Streamable HTTP MCP servers with OAuth.
 
 ## Permissions
 
+The consent screen shows which ThinkEx account you are signed in as. To connect a different Google account, choose **Use a different account**. ThinkEx signs you out, opens Google's account picker, and resumes the connection as the account you choose.
+
 The consent screen requests two permissions:
 
 | Permission               | Allows                                             |
@@ -119,6 +121,7 @@ ThinkEx exposes these capabilities through a compact code-mode interface so clie
 | Problem                             | What to check                                                                                                           |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | A workspace is missing              | Confirm that the same ThinkEx account is still a member and that the workspace is not archived                          |
+| The client connected the wrong account | Remove the connection from the client, add it again, and choose **Use a different account** on the consent screen |
 | Reads work but writes fail          | Your workspace role may be viewer, or the client may not have write permission                                          |
 | The client shows no ThinkEx actions | Confirm it supports remote Streamable HTTP MCP with OAuth, then restart or reconnect the server                         |
 | Authorization keeps restarting      | Remove the connection from the client, add `https://thinkex.app/mcp` again, and complete consent in one browser session |
