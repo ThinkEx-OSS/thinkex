@@ -117,12 +117,16 @@ export default function AuthPanel({ callbackURL, showLegalNotice = true }: AuthP
 						<Button
 							type="button"
 							variant="outline"
+							disabled={pendingProvider !== null}
 							onClick={() => {
+								setPendingProvider("google");
 								void switchGoogleAccount(queryClient, callbackURL).catch((error: unknown) => {
 									toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
+									setPendingProvider(null);
 								});
 							}}
 						>
+							{pendingProvider === "google" ? <Loader2 className="size-4 animate-spin" /> : null}
 							Use a different account
 						</Button>
 					</div>

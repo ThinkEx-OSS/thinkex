@@ -40,6 +40,8 @@ function OAuthConsentPage() {
 	const queryClient = useQueryClient();
 	const [pendingDecision, setPendingDecision] = useState<"allow" | "deny" | "switch" | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	// A switch that fails after signing out leaves no session to approve with.
+	const [switchFailed, setSwitchFailed] = useState(false);
 	const scopes = scope?.split(" ").filter(Boolean) ?? [];
 	const hasRequestedScopes = scopes.length > 0;
 
@@ -77,7 +79,8 @@ function OAuthConsentPage() {
 		try {
 			await switchGoogleAccount(queryClient, "/home");
 		} catch {
-			setError("Unable to switch accounts.");
+			setError("Couldn't open Google sign-in. Choose “Use a different account” to try again.");
+			setSwitchFailed(true);
 			setPendingDecision(null);
 		}
 	}
@@ -98,7 +101,7 @@ function OAuthConsentPage() {
 								disabled={pendingDecision !== null}
 								onClick={() => void switchAccount()}
 							>
-								Use a different account
+								{pendingDecision === "switch" ? "Opening Google…" : "Use a different account"}
 							</button>
 						</p>
 					) : null}
@@ -135,7 +138,7 @@ function OAuthConsentPage() {
 				<div className="grid gap-3">
 					<Button
 						type="button"
-						disabled={pendingDecision !== null || !hasRequestedScopes}
+						disabled={pendingDecision !== null || !hasRequestedScopes || switchFailed}
 						className="w-full"
 						onClick={() => void decide(true)}
 					>
