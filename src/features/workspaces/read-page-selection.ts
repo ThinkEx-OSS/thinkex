@@ -19,7 +19,10 @@ export class WorkspacePageSelectionError extends Error {
 }
 
 export function parseWorkspacePageRange(value: string, totalPages: number) {
-	const validRange = `Valid numbers are 1-${totalPages}, up to ${maxWorkspacePageReadCount} per read.`;
+	const validRange =
+		totalPages === 0
+			? "There is nothing to select: the item has none."
+			: `Valid numbers are 1-${totalPages}, up to ${maxWorkspacePageReadCount} per read.`;
 	const outOfRange = () =>
 		new WorkspacePageSelectionError(
 			"page_range_out_of_range",

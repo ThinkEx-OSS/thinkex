@@ -24,4 +24,12 @@ describe("workspace read page selection", () => {
 			}),
 		);
 	});
+
+	it("says when there is nothing to select", () => {
+		expect(() => parseWorkspacePageRange("1", 0)).toThrow(
+			expect.objectContaining({
+				message: '"1" is out of range. There is nothing to select: the item has none.',
+			}),
+		);
+	});
 });
