@@ -65,7 +65,10 @@ export async function readWorkspacePageProjection(input: {
 		throw new Error("Workspace page projection is incomplete.");
 	}
 	if (pages.reduce((total, page) => total + page.markdownBytes, 0) > maxPageReadBytes) {
-		throw new WorkspacePageSelectionError("page_selection_too_large");
+		throw new WorkspacePageSelectionError(
+			"page_selection_too_large",
+			`Pages ${requested} hold too much text to read together. Request fewer pages per read.`,
+		);
 	}
 
 	return {

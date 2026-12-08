@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 import { z } from "zod";
 
 import { defineAIThreadTool } from "#/features/workspaces/ai/ai-thread-tool";
+import socraticTutorSkill from "#/features/workspaces/ai/skills/socratic-tutor/SKILL.md?raw";
 import widgetAuthoringCanvas from "#/features/workspaces/ai/skills/widget-authoring/references/canvas.md?raw";
 import widgetAuthoringStarter from "#/features/workspaces/ai/skills/widget-authoring/references/starter.md?raw";
 import widgetAuthoringSkill from "#/features/workspaces/ai/skills/widget-authoring/SKILL.md?raw";
@@ -21,6 +22,7 @@ const BUNDLED_SKILLS = {
 		"references/canvas.md": widgetAuthoringCanvas,
 		"references/starter.md": widgetAuthoringStarter,
 	}),
+	"socratic-tutor": parseSkillMarkdown(socraticTutorSkill, {}),
 } as const;
 
 const skillNameSchema = z
@@ -53,7 +55,13 @@ export function createAIThreadSkillTools(): ToolSet {
 
 function parseSkillMarkdown(raw: string, resources: Record<string, string>): BundledSkill {
 	const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(raw);
-	const description = frontmatter && /^description:\s*(.+)$/m.exec(frontmatter[1])?.[1]?.trim();
+	// Upstream skills often quote the description, since it is YAML with colons in it.
+	const description =
+		frontmatter &&
+		/^description:\s*(.+)$/m
+			.exec(frontmatter[1])?.[1]
+			?.trim()
+			.replace(/^"(.*)"$/, "$1");
 	if (!frontmatter || !description) {
 		throw new Error("Skill markdown must open with frontmatter containing a description");
 	}

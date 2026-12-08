@@ -9,13 +9,27 @@ describe("workspace read page selection", () => {
 
 	it("rejects out-of-range page requests", () => {
 		expect(() => parseWorkspacePageRange("4", 3)).toThrow(
-			expect.objectContaining({ code: "page_range_out_of_range" }),
+			expect.objectContaining({
+				code: "page_range_out_of_range",
+				message: '"4" is out of range. Valid numbers are 1-3, up to 20 per read.',
+			}),
 		);
 	});
 
 	it("rejects selections larger than the shared read limit", () => {
 		expect(() => parseWorkspacePageRange("1-21", 21)).toThrow(
-			expect.objectContaining({ code: "page_selection_too_large" }),
+			expect.objectContaining({
+				code: "page_selection_too_large",
+				message: '"1-21" selects more than 20. Valid numbers are 1-21, up to 20 per read.',
+			}),
+		);
+	});
+
+	it("says when there is nothing to select", () => {
+		expect(() => parseWorkspacePageRange("1", 0)).toThrow(
+			expect.objectContaining({
+				message: '"1" is out of range. There is nothing to select: the item has none.',
+			}),
 		);
 	});
 });

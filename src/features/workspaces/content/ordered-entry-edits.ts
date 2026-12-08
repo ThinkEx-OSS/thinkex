@@ -84,7 +84,10 @@ export async function applyOrderedEntryEdits<
 		const index = entries.findIndex((entry) => entry.id === target.entryId);
 		if (index < 0) throw new OrderedEntryEditError("ref_not_found");
 		if (initialRevisions.get(target.entryId) !== target.revision) {
-			throw new OrderedEntryEditError("ref_stale");
+			throw new OrderedEntryEditError(
+				"ref_stale",
+				"The entry changed after the read that issued this ref. Read it again for its current content and ref, then retry.",
+			);
 		}
 		return index;
 	};
