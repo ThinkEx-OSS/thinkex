@@ -66,6 +66,7 @@ describe("createAiChatTurnTelemetry", () => {
 		summarizeToolOutput: Parameters<
 			typeof createAiChatTurnTelemetry
 		>[0]["summarizeToolOutput"] = () => null,
+		includeContent = true,
 	) {
 		return createAiChatTurnTelemetry({
 			userId: "user-1",
@@ -75,7 +76,7 @@ describe("createAiChatTurnTelemetry", () => {
 			modelId: "auto",
 			gatewayModel: "openai/gpt-requested",
 			continuation: false,
-			includeContent: true,
+			includeContent,
 			modelInput: [{ role: "user", content: "hello" }],
 			schedule: () => {},
 			summarizeToolOutput,
@@ -192,26 +193,32 @@ describe("createAiChatTurnTelemetry", () => {
 		);
 	});
 
-	it("records the message of a thrown tool error", () => {
-		const observer = createObserver(vi.fn());
+	it("records a thrown tool error's message, truncated, only with consent", () => {
+		const message = `Firecrawl 402: insufficient credits ${"x".repeat(600)}`;
+		const throwSearch = (includeContent: boolean) =>
+			createObserver(vi.fn(), includeContent).onToolExecutionEnd({
+				callId: "step-0",
+				toolCall: { toolCallId: "tool-call-1", toolName: "web_search" },
+				toolExecutionMs: 5,
+				toolOutput: { type: "tool-error", error: new Error(message) },
+			});
 
-		observer.onToolExecutionEnd({
-			callId: "step-0",
-			toolCall: { toolCallId: "tool-call-1", toolName: "web_search" },
-			toolExecutionMs: 5,
-			toolOutput: { type: "tool-error", error: new Error("Firecrawl 402: insufficient credits") },
-		});
-
-		expect(mocks.captureEvent).toHaveBeenCalledWith(
+		throwSearch(true);
+		expect(mocks.captureEvent).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				event: "ai_tool_invoked",
 				properties: expect.objectContaining({
-					success: false,
 					runtime_success: false,
-					error_message: "Firecrawl 402: insufficient credits",
+					error_name: "Error",
+					error_message: message.slice(0, 500),
 				}),
 			}),
 		);
+
+		throwSearch(false);
+		const { properties } = mocks.captureEvent.mock.lastCall![0];
+		expect(properties).toMatchObject({ error_name: "Error" });
+		expect(properties).not.toHaveProperty("error_message");
 	});
 
 	it("records a resolved workspace failure as a semantic failure", () => {
