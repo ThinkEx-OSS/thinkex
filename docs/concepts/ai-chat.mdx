@@ -31,6 +31,35 @@ The AI tool surface is intentionally named and bounded:
   </Accordion>
 </AccordionGroup>
 
+## Tutoring sessions
+
+Ask the AI to teach you a topic and it runs a structured Socratic tutoring session instead of answering in one reply. Start one with a request such as "teach me", "tutor me", "quiz me", "drill me", or "help me master", followed by the topic:
+
+```text
+Quiz me on the Krebs cycle until I actually understand it.
+```
+
+One-off questions such as "explain X" or "what is X" still get a normal answer. When your intent is unclear, the AI asks whether you want a quick answer or a full session.
+
+In a session, the AI:
+
+- Breaks the topic into subskills and asks a few diagnostic questions to find your starting level.
+- Tracks each subskill on a skill map from 0 (unaware) to 5 (can teach it).
+- Asks one question at a time and leads you toward the answer with narrower questions when you get something wrong.
+- Re-tests earlier subskills without warning and ends with a final assessment once every subskill reaches the target level (4 by default, 5 if you ask for full mastery).
+
+You can steer the session at any time:
+
+| Say | Effect |
+| --- | --- |
+| `show progress` | Shows the current skill map. |
+| `harder` or `easier` | Adjusts the difficulty. |
+| `just tell me` | Gives a direct answer to the current question only. |
+| `save state` | Prints a compact summary of the topic, levels, and misconceptions that you can paste into a new thread. |
+| `resume from:` | Followed by a saved state, continues the session where it left off. |
+
+The tutoring instructions come from Jane Street's open-source [socratic-tutor skill](https://github.com/janestreet/agent_skills).
+
 ## Threads
 
 Each chat thread belongs to a workspace and a user. Multiple threads can exist in one workspace so separate lines of inquiry do not need to share one transcript.
