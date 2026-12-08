@@ -59,7 +59,7 @@ describe("document AI edits", () => {
 		expect(stale).toMatchObject({
 			applied: 0,
 			failed: 1,
-			failures: [{ code: "ref_stale", index: 0 }],
+			failures: [{ code: "ref_stale", detail: expect.stringContaining("Read it again"), index: 0 }],
 			status: "failed",
 		});
 	});

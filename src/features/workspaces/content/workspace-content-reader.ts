@@ -166,7 +166,12 @@ export async function readWorkspaceContent(input: {
 			results.push(read);
 		} catch (error) {
 			if (error instanceof WorkspacePageSelectionError) {
-				results.push({ code: error.code, path: resolved.path, status: "failed" });
+				results.push({
+					code: error.code,
+					message: error.message,
+					path: resolved.path,
+					status: "failed",
+				});
 				continue;
 			}
 			throw error;
@@ -514,7 +519,7 @@ function selectOrderedEntries<T extends { id: string }>(input: {
 				return {
 					ok: false,
 					code: error.code,
-					message: `The item has ${entries.length} entries; request up to 20 of them per read.`,
+					message: error.message,
 				};
 			}
 			throw error;

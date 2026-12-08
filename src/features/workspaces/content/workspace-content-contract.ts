@@ -33,7 +33,7 @@ const workspaceNumberRangeSchema = z
 	.min(1)
 	.regex(/^\d+(?:\s*-\s*\d+)?(?:\s*,\s*\d+(?:\s*-\s*\d+)?)*$/);
 const workspacePageRangeSchema = workspaceNumberRangeSchema.describe(
-	"Up to 20 physical pages from an extracted file, like 1, 3, 5-7, or 1,4-6.",
+	"Up to 20 physical pages from an extracted file, like 1, 3, 5-7, or 1,4-6. Physical page 1 is the file's first page; page numbers printed in a book or slides often differ, so find content by search or a start read rather than a printed number.",
 );
 const workspaceEntryRangeSchema = workspaceNumberRangeSchema.describe(
 	"Up to 20 entry numbers. Recording sections, flashcards, and quiz questions take lists like 1, 3, 5-7; document blocks take one contiguous range like 5-12.",
