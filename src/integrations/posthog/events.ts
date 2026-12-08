@@ -84,6 +84,9 @@ export interface PostHogEventPropertiesByName {
 		outcome: "error" | "partial" | "success";
 		runtime_success: boolean;
 		compute_error_name?: string | null;
+		/** Thrown tool errors only. The message is sent only with analytics consent. */
+		error_name?: string;
+		error_message?: string;
 		compute_error_code?: string | null;
 		compute_error_retryable?: boolean | null;
 		compute_error_line_number?: number | null;

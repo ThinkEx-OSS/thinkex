@@ -121,7 +121,7 @@ type AiToolExecutionTelemetry = Pick<ToolExecutionEndEvent, "callId" | "toolExec
 	toolCall: Pick<ToolExecutionEndEvent["toolCall"], "toolCallId" | "toolName">;
 	toolOutput:
 		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-result" }>, "type" | "output">
-		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-error" }>, "type">;
+		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-error" }>, "type" | "error">;
 };
 
 /** Records one chat turn without conflating its model steps, tools, and wall time. */
@@ -193,6 +193,12 @@ export function createAiChatTurnTelemetry(input: {
 					runtime_success: runtimeSuccess,
 					call_id: event.callId,
 					tool_call_id: event.toolCall.toolCallId,
+					// A thrown error carries no failure code. Its name is safe to send
+					// consent-exempt; its message is free text that can echo user input,
+					// so it rides only with analytics consent.
+					...(event.toolOutput.type === "tool-error"
+						? describeToolError(event.toolOutput.error, input.includeContent)
+						: {}),
 				},
 			});
 		},
@@ -273,4 +279,16 @@ export function createAiChatTurnTelemetry(input: {
 			}
 		},
 	};
+}
+
+function describeToolError(error: unknown, includeMessage: boolean) {
+	const name = error instanceof Error ? error.name : typeof error;
+	if (!includeMessage) return { error_name: name };
+	const message =
+		error instanceof Error
+			? error.message
+			: typeof error === "object" && error !== null && "message" in error
+				? String(error.message)
+				: String(error);
+	return { error_name: name, error_message: message.slice(0, 500) };
 }
