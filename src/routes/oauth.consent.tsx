@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { getMcpConsentContextFn } from "#/features/mcp/mcp-consent.functions";
 import { mcpScopeDescriptions } from "#/features/mcp/mcp-config";
 import { authClient } from "#/lib/auth-client";
+import { switchGoogleAccount } from "#/lib/auth-sign-out";
 import { buildPublicMeta } from "#/lib/seo";
 
 const scopeLabels: Record<string, string> = {
@@ -35,7 +36,7 @@ export const Route = createFileRoute("/oauth/consent")({
 function OAuthConsentPage() {
 	const { scope } = Route.useSearch();
 	const { clientName, userEmail } = Route.useLoaderData();
-	const [pendingDecision, setPendingDecision] = useState<"allow" | "deny" | null>(null);
+	const [pendingDecision, setPendingDecision] = useState<"allow" | "deny" | "switch" | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const scopes = scope?.split(" ").filter(Boolean) ?? [];
 	const hasRequestedScopes = scopes.length > 0;
@@ -68,6 +69,17 @@ function OAuthConsentPage() {
 		setPendingDecision(null);
 	}
 
+	async function switchAccount() {
+		setPendingDecision("switch");
+		setError(null);
+		try {
+			await switchGoogleAccount("/home");
+		} catch {
+			setError("Unable to switch accounts.");
+			setPendingDecision(null);
+		}
+	}
+
 	return (
 		<AuthPageLayout>
 			<section className="w-full space-y-7">
@@ -77,7 +89,15 @@ function OAuthConsentPage() {
 					{userEmail ? (
 						<p className="text-sm leading-6 text-muted-foreground">
 							Signed in as{" "}
-							<span className="break-all font-medium text-foreground">{userEmail}</span>
+							<span className="break-all font-medium text-foreground">{userEmail}</span>.{" "}
+							<button
+								type="button"
+								className="font-medium text-foreground underline underline-offset-4 disabled:opacity-50"
+								disabled={pendingDecision !== null}
+								onClick={() => void switchAccount()}
+							>
+								Use a different account
+							</button>
 						</p>
 					) : null}
 				</div>
