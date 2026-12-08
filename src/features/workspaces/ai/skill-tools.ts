@@ -2,6 +2,7 @@ import type { ToolSet } from "ai";
 import { z } from "zod";
 
 import { defineAIThreadTool } from "#/features/workspaces/ai/ai-thread-tool";
+import socraticTutorSkill from "#/features/workspaces/ai/skills/socratic-tutor/SKILL.md?raw";
 import widgetAuthoringCanvas from "#/features/workspaces/ai/skills/widget-authoring/references/canvas.md?raw";
 import widgetAuthoringStarter from "#/features/workspaces/ai/skills/widget-authoring/references/starter.md?raw";
 import widgetAuthoringSkill from "#/features/workspaces/ai/skills/widget-authoring/SKILL.md?raw";
@@ -21,6 +22,7 @@ const BUNDLED_SKILLS = {
 		"references/canvas.md": widgetAuthoringCanvas,
 		"references/starter.md": widgetAuthoringStarter,
 	}),
+	"socratic-tutor": parseSkillMarkdown(socraticTutorSkill, {}),
 } as const;
 
 const skillNameSchema = z
