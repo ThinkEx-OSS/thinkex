@@ -118,7 +118,7 @@ export default function AuthPanel({ callbackURL, showLegalNotice = true }: AuthP
 							type="button"
 							variant="outline"
 							onClick={() => {
-								void switchGoogleAccount(callbackURL).catch((error: unknown) => {
+								void switchGoogleAccount(queryClient, callbackURL).catch((error: unknown) => {
 									toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
 								});
 							}}

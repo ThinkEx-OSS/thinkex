@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/oauth/consent")({
 function OAuthConsentPage() {
 	const { scope } = Route.useSearch();
 	const { clientName, userEmail } = Route.useLoaderData();
+	const queryClient = useQueryClient();
 	const [pendingDecision, setPendingDecision] = useState<"allow" | "deny" | "switch" | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const scopes = scope?.split(" ").filter(Boolean) ?? [];
@@ -73,7 +75,7 @@ function OAuthConsentPage() {
 		setPendingDecision("switch");
 		setError(null);
 		try {
-			await switchGoogleAccount("/home");
+			await switchGoogleAccount(queryClient, "/home");
 		} catch {
 			setError("Unable to switch accounts.");
 			setPendingDecision(null);

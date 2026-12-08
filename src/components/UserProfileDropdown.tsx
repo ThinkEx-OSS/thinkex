@@ -172,11 +172,12 @@ export default function UserProfileDropdown() {
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onClick={() => {
-									void switchGoogleAccount(window.location.pathname + window.location.search).catch(
-										(error: unknown) => {
-											toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
-										},
-									);
+									void switchGoogleAccount(
+										queryClient,
+										window.location.pathname + window.location.search,
+									).catch((error: unknown) => {
+										toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
+									});
 								}}
 							>
 								<RefreshCw className="size-4" />
