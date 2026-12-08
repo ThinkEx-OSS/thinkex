@@ -60,6 +60,9 @@ export const user = pgTable("user", {
 	emailVerified: boolean("email_verified").default(false).notNull(),
 	image: text("image"),
 	isAnonymous: boolean("is_anonymous").default(false),
+	// Cached Autumn plan for other members' crowns. Refreshed when this user's
+	// billing state is fetched (app open, checkout return), so it lags a lapse.
+	isPro: boolean("is_pro").default(false).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true })
 		.defaultNow()

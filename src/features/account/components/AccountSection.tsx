@@ -2,7 +2,9 @@ import { LogOut } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ProCrown } from "#/features/account/components/ProCrown";
 import { DeleteAccountSection } from "#/features/account/components/DeleteAccountSection";
+import { useBillingState } from "#/features/account/use-billing-state";
 import {
 	Item,
 	ItemContent,
@@ -23,6 +25,7 @@ interface AccountSectionProps {
 export function AccountSection({ createdAt, email, image, name, onSignOut }: AccountSectionProps) {
 	const displayName = name || email || "Guest";
 	const memberSince = formatMemberSince(createdAt);
+	const { isPro } = useBillingState();
 
 	return (
 		// No heading: the active tab already says which section this is. gap-0 /
@@ -32,10 +35,12 @@ export function AccountSection({ createdAt, email, image, name, onSignOut }: Acc
 			{/* Email sits under the name rather than in its own row: guests have no
 				    email, and a row reading "—" is worse than no row. */}
 			<Item size="sm" className="px-0">
-				<Avatar className="size-9">
-					<AvatarImage src={image ?? undefined} alt="" />
-					<AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
-				</Avatar>
+				<ProCrown isPro={isPro}>
+					<Avatar className="size-9">
+						<AvatarImage src={image ?? undefined} alt="" />
+						<AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
+					</Avatar>
+				</ProCrown>
 				<ItemContent className="gap-0.5">
 					<ItemTitle>{displayName}</ItemTitle>
 					{email ? <ItemDescription>{email}</ItemDescription> : null}

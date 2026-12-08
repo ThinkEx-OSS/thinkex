@@ -7,7 +7,7 @@ import {
 	WORKSPACE_AI_MESSAGE_FEATURE_IDS,
 	type WorkspaceAiMessageAccess,
 } from "#/integrations/autumn/workspace-ai-access";
-import { trackAutumnUsage } from "#/integrations/autumn/client.server";
+import { trackAutumnUsage, withAutumnCustomer } from "#/integrations/autumn/client.server";
 import { checkAutumnBalance } from "#/integrations/autumn/rest";
 import { resolveAutumnSecretKey } from "#/integrations/autumn/secret-key";
 import { recordOperationalFailure } from "#/integrations/observability/operational-events";
@@ -41,11 +41,13 @@ export async function checkWorkspaceAiMessageAccess(
 	const otherTier = chosenTier === "premium" ? "standard" : "premium";
 
 	try {
-		const chosen = await checkAutumnBalance({
-			customerId: input.userId,
-			featureId: WORKSPACE_AI_MESSAGE_FEATURE_IDS[chosenTier],
-			secretKey,
-		});
+		const chosen = await withAutumnCustomer(input.userId, secretKey, () =>
+			checkAutumnBalance({
+				customerId: input.userId,
+				featureId: WORKSPACE_AI_MESSAGE_FEATURE_IDS[chosenTier],
+				secretKey,
+			}),
+		);
 
 		if (chosen.allowed) {
 			return { allowed: true, modelId: input.modelId };

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ProCrown } from "#/features/account/components/ProCrown";
 import { WorkspaceShareRoleMenu } from "#/features/workspaces/components/WorkspaceShareRoleMenu";
 import {
 	getWorkspaceEmailInvitesQueryKey,
@@ -215,10 +216,12 @@ function WorkspaceShareMemberRow({
 
 	return (
 		<div className="flex items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50">
-			<Avatar size="sm">
-				<AvatarImage src={member.image ?? undefined} alt="" />
-				<AvatarFallback className="text-xs">{getInitials(member.name)}</AvatarFallback>
-			</Avatar>
+			<ProCrown isPro={member.isPro}>
+				<Avatar size="sm">
+					<AvatarImage src={member.image ?? undefined} alt="" />
+					<AvatarFallback className="text-xs">{getInitials(member.name)}</AvatarFallback>
+				</Avatar>
+			</ProCrown>
 			<div className="min-w-0 flex-1">
 				<p className="truncate text-sm">
 					{member.name}

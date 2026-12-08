@@ -99,6 +99,13 @@
       "when": 1796495674372,
       "tag": "0013_drop_legacy_oauth_client_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796685793952,
+      "tag": "0014_user_is_pro",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ const workspacePresenceUserSchema = z.object({
 	connectionId: z.string(),
 	name: z.string(),
 	image: z.string().nullable(),
+	isPro: z.boolean(),
 });
 
 const workspacePageDeltaSchema = z.discriminatedUnion("type", [

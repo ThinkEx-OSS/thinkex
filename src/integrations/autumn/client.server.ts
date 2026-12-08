@@ -2,7 +2,11 @@ import { eq } from "drizzle-orm";
 
 import { user } from "#/db/schema";
 import { createDbContext } from "#/db/server";
-import { getOrCreateAutumnCustomer, trackAutumnBalance } from "#/integrations/autumn/rest";
+import {
+	getOrCreateAutumnCustomer,
+	isAutumnCustomerNotFound,
+	trackAutumnBalance,
+} from "#/integrations/autumn/rest";
 import { resolveAutumnSecretKey } from "#/integrations/autumn/secret-key";
 import { recordOperationalFailure } from "#/integrations/observability/operational-events";
 
@@ -22,6 +26,34 @@ const DEFAULT_AUTUMN_CUSTOMER_FIELDS = {
 		source: "thinkex",
 	},
 } as const satisfies AutumnCustomerFields;
+
+/**
+ * Runs an Autumn call for a user. Check and track fail with customer_not_found
+ * for anyone Autumn has never seen, so the first call
+ * creates them once, with their profile, and retries. Every later call is a
+ * single request with no database read.
+ */
+export async function withAutumnCustomer<T>(
+	userId: string,
+	secretKey: string,
+	call: () => Promise<T>,
+): Promise<T> {
+	try {
+		return await call();
+	} catch (error) {
+		if (!isAutumnCustomerNotFound(error)) {
+			throw error;
+		}
+
+		await getOrCreateAutumnCustomer({
+			customerId: userId,
+			secretKey,
+			...(await getAutumnCustomerFields(userId)),
+		});
+
+		return call();
+	}
+}
 
 export async function getAutumnCustomerFields(userId: string): Promise<AutumnCustomerFields> {
 	let dbContext: Awaited<ReturnType<typeof createDbContext>> | undefined;
@@ -87,9 +119,9 @@ export interface TrackAutumnUsageInput {
 }
 
 /**
- * Ensures the customer exists, then records one unit of usage. Shared because
- * the getOrCreate / track / partial-response / failure handling is identical for
- * every metered feature — only the feature id and properties differ.
+ * Records one unit of usage. Shared because the customer recovery and failure
+ * handling are identical for every metered feature — only the feature id and
+ * properties differ.
  */
 export async function trackAutumnUsage(input: TrackAutumnUsageInput) {
 	const secretKey = resolveAutumnSecretKey(input.env);
@@ -101,16 +133,14 @@ export async function trackAutumnUsage(input: TrackAutumnUsageInput) {
 	const fields = { ...input.properties, feature_id: input.featureId, user_id: input.userId };
 
 	try {
-		const customerFields = await getAutumnCustomerFields(input.userId);
-
-		await getOrCreateAutumnCustomer({ customerId: input.userId, secretKey, ...customerFields });
-
-		await trackAutumnBalance({
-			customerId: input.userId,
-			featureId: input.featureId,
-			properties: input.properties,
-			secretKey,
-		});
+		await withAutumnCustomer(input.userId, secretKey, () =>
+			trackAutumnBalance({
+				customerId: input.userId,
+				featureId: input.featureId,
+				properties: input.properties,
+				secretKey,
+			}),
+		);
 	} catch (error) {
 		recordOperationalFailure({ distinctId: input.userId, error, event: input.event, fields });
 	}

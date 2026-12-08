@@ -11,6 +11,9 @@
  * and callers read snake_case fields.
  */
 const AUTUMN_API_BASE_URL = "https://api.useautumn.com/v1";
+// Pinned so an Autumn default bump can't change response shapes under us. The
+// types below were checked against this version's sandbox responses.
+const AUTUMN_API_VERSION = "2.6.0";
 
 export interface AutumnBalance {
 	granted: number;
@@ -61,6 +64,7 @@ async function autumnRequest<TResult>(input: {
 		headers: {
 			authorization: `Bearer ${input.secretKey}`,
 			"content-type": "application/json",
+			"x-api-version": AUTUMN_API_VERSION,
 		},
 		body: JSON.stringify(input.body),
 	});
@@ -74,44 +78,33 @@ async function autumnRequest<TResult>(input: {
 		);
 	}
 
-	// Parsed from text because an accepted async event answers 202 with no body,
-	// and response.json() throws on empty input.
+	// Parsed from text because an accepted request can answer with no body, and
+	// response.json() throws on empty input.
 	return (body ? JSON.parse(body) : undefined) as TResult;
 }
 
-export async function checkAutumnBalance(input: {
+/** Autumn no longer creates customers on check or track; see withAutumnCustomer. */
+export function isAutumnCustomerNotFound(error: unknown) {
+	return error instanceof AutumnRequestError && error.code === "customer_not_found";
+}
+
+export function checkAutumnBalance(input: {
 	customerId: string;
 	featureId: string;
 	secretKey: string;
 }) {
-	const check = () =>
-		autumnRequest<AutumnCheckResult>({
-			body: { customer_id: input.customerId, feature_id: input.featureId },
-			path: "balances.check",
-			secretKey: input.secretKey,
-		});
-
-	try {
-		return await check();
-	} catch (error) {
-		if (!(error instanceof AutumnRequestError) || error.code !== "customer_not_found") {
-			throw error;
-		}
-
-		// Callers use authenticated user IDs. Recover legacy users once, then keep
-		// Autumn's strict error behavior for every other missing resource.
-		await getOrCreateAutumnCustomer({
-			customerId: input.customerId,
-			secretKey: input.secretKey,
-		});
-		return check();
-	}
+	return autumnRequest<AutumnCheckResult>({
+		body: { customer_id: input.customerId, feature_id: input.featureId },
+		path: "balances.check",
+		secretKey: input.secretKey,
+	});
 }
 
 /**
  * `value: 1` because every meter here counts events, not units — a message is a
- * message whatever model answered it. `async` because nothing reads the updated
- * balance back, so there is no reason to make the caller wait for it.
+ * message whatever model answered it. Synchronous (`async: false`) so a missing
+ * customer comes back as an error the caller can recover from, instead of a
+ * queued event that is dropped; callers already run it off the response path.
  */
 export function trackAutumnBalance(input: {
 	customerId: string;
@@ -121,7 +114,7 @@ export function trackAutumnBalance(input: {
 }) {
 	return autumnRequest<unknown>({
 		body: {
-			async: true,
+			async: false,
 			customer_id: input.customerId,
 			feature_id: input.featureId,
 			properties: input.properties,

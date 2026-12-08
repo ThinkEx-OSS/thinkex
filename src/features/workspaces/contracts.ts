@@ -480,6 +480,7 @@ export const workspaceMemberSummarySchema = z.object({
 	userId: z.string().min(1),
 	name: z.string().min(1),
 	image: z.string().nullable(),
+	isPro: z.boolean(),
 	role: workspaceMembershipRoleSchema,
 });
 

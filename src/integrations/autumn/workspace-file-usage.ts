@@ -1,4 +1,4 @@
-import { trackAutumnUsage } from "#/integrations/autumn/client.server";
+import { trackAutumnUsage, withAutumnCustomer } from "#/integrations/autumn/client.server";
 import { checkAutumnBalance } from "#/integrations/autumn/rest";
 import { resolveAutumnSecretKey } from "#/integrations/autumn/secret-key";
 import { recordOperationalFailure } from "#/integrations/observability/operational-events";
@@ -70,11 +70,13 @@ export async function checkWorkspaceFileUploadAccess(
 	}
 
 	try {
-		const result = await checkAutumnBalance({
-			customerId: input.userId,
-			featureId: WORKSPACE_FILE_UPLOAD_FEATURE_ID,
-			secretKey,
-		});
+		const result = await withAutumnCustomer(input.userId, secretKey, () =>
+			checkAutumnBalance({
+				customerId: input.userId,
+				featureId: WORKSPACE_FILE_UPLOAD_FEATURE_ID,
+				secretKey,
+			}),
+		);
 
 		if (result.allowed) {
 			return { allowed: true };
