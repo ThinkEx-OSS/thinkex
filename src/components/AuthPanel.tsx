@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { capturePostHogClientEvent } from "#/integrations/posthog/provider";
 import { authClient } from "#/lib/auth-client";
-import { signOutCurrentUser } from "#/lib/auth-sign-out";
+import { switchGoogleAccount } from "#/lib/auth-sign-out";
 import { getErrorMessage } from "#/lib/error-message";
 import { getAuthSessionQueryOptions, refreshAuthSession } from "#/lib/session-query";
 
@@ -117,21 +117,17 @@ export default function AuthPanel({ callbackURL, showLegalNotice = true }: AuthP
 						<Button
 							type="button"
 							variant="outline"
+							disabled={pendingProvider !== null}
 							onClick={() => {
-								void (async () => {
-									try {
-										await signOutCurrentUser({
-											queryClient,
-											router,
-											navigate,
-										});
-									} catch (error) {
-										toast.error(getErrorMessage(error, "Unable to sign out right now."));
-									}
-								})();
+								setPendingProvider("google");
+								void switchGoogleAccount(queryClient, callbackURL).catch((error: unknown) => {
+									toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
+									setPendingProvider(null);
+								});
 							}}
 						>
-							Sign out
+							{pendingProvider === "google" ? <Loader2 className="size-4 animate-spin" /> : null}
+							Use a different account
 						</Button>
 					</div>
 				</div>

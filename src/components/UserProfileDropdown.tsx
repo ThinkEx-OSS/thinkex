@@ -5,6 +5,7 @@ import {
 	Laptop,
 	LogOut,
 	MessageSquarePlus,
+	RefreshCw,
 	Moon,
 	Settings,
 	Sun,
@@ -35,7 +36,7 @@ import { ProCrown } from "#/features/account/components/ProCrown";
 import { useBillingState } from "#/features/account/use-billing-state";
 import { showUpgradeDialog } from "#/features/account/upgrade-navigation";
 import { getErrorMessage } from "#/lib/error-message";
-import { signOutCurrentUser } from "#/lib/auth-sign-out";
+import { signOutCurrentUser, switchGoogleAccount } from "#/lib/auth-sign-out";
 import { isPostHogFeedbackEnabled } from "#/integrations/posthog/config";
 import { getAuthSessionQueryOptions } from "#/lib/session-query";
 
@@ -168,6 +169,19 @@ export default function UserProfileDropdown() {
 							>
 								<Settings className="size-4" />
 								Settings
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								onClick={() => {
+									void switchGoogleAccount(
+										queryClient,
+										window.location.pathname + window.location.search,
+									).catch((error: unknown) => {
+										toast.error(getErrorMessage(error, "Unable to switch accounts right now."));
+									});
+								}}
+							>
+								<RefreshCw className="size-4" />
+								Switch account
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								variant="destructive"
