@@ -192,6 +192,28 @@ describe("createAiChatTurnTelemetry", () => {
 		);
 	});
 
+	it("records the message of a thrown tool error", () => {
+		const observer = createObserver(vi.fn());
+
+		observer.onToolExecutionEnd({
+			callId: "step-0",
+			toolCall: { toolCallId: "tool-call-1", toolName: "web_search" },
+			toolExecutionMs: 5,
+			toolOutput: { type: "tool-error", error: new Error("Firecrawl 402: insufficient credits") },
+		});
+
+		expect(mocks.captureEvent).toHaveBeenCalledWith(
+			expect.objectContaining({
+				event: "ai_tool_invoked",
+				properties: expect.objectContaining({
+					success: false,
+					runtime_success: false,
+					error_message: "Firecrawl 402: insufficient credits",
+				}),
+			}),
+		);
+	});
+
 	it("records a resolved workspace failure as a semantic failure", () => {
 		const summarizeToolOutput = vi.fn(() => ({
 			failureCodes: ["path_already_exists"],

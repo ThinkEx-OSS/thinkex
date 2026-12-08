@@ -164,6 +164,10 @@ export function useWorkspaceAiChat({
 	const transcriptData = transcript?.messages as AiChatMessage[] | undefined;
 	const serverTurnActive = transcript?.isTurnActive ?? false;
 
+	// The transcript snapshot last copied into useChat. setMessages always hands
+	// back a fresh array, which re-runs this effect; without this guard it
+	// re-applied the same snapshot forever (React #185, max update depth).
+	const appliedTranscriptRef = useRef<{ threadId: string; messages: AiChatMessage[] } | null>(null);
 	useEffect(() => {
 		const recoveredAfterError =
 			status === "error" &&
@@ -171,6 +175,11 @@ export function useWorkspaceAiChat({
 		if (!transcriptData || serverTurnActive || (status !== "ready" && !recoveredAfterError)) {
 			return;
 		}
+		const applied = appliedTranscriptRef.current;
+		if (applied?.threadId === threadId && applied.messages === transcriptData) {
+			return;
+		}
+		appliedTranscriptRef.current = { threadId, messages: transcriptData };
 
 		// Once Postgres says the turn is settled, its complete snapshot wins. IDs
 		// and lengths are insufficient: the SDK's local row can share an id with
@@ -179,7 +188,7 @@ export function useWorkspaceAiChat({
 		if (recoveredAfterError) {
 			clearError();
 		}
-	}, [clearError, messages, serverTurnActive, setMessages, status, transcriptData]);
+	}, [clearError, messages, serverTurnActive, setMessages, status, threadId, transcriptData]);
 
 	// True from the stop click until the server confirms the stopped turn
 	// settled (its interrupted partial persisted, claim cleared). Gating sends

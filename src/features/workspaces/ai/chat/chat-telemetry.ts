@@ -121,7 +121,7 @@ type AiToolExecutionTelemetry = Pick<ToolExecutionEndEvent, "callId" | "toolExec
 	toolCall: Pick<ToolExecutionEndEvent["toolCall"], "toolCallId" | "toolName">;
 	toolOutput:
 		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-result" }>, "type" | "output">
-		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-error" }>, "type">;
+		| Pick<Extract<ToolExecutionEndEvent["toolOutput"], { type: "tool-error" }>, "type" | "error">;
 };
 
 /** Records one chat turn without conflating its model steps, tools, and wall time. */
@@ -193,6 +193,11 @@ export function createAiChatTurnTelemetry(input: {
 					runtime_success: runtimeSuccess,
 					call_id: event.callId,
 					tool_call_id: event.toolCall.toolCallId,
+					// A thrown error carries no failure code; its message is the only way
+					// to tell a provider outage from a rate limit or bad input.
+					...(event.toolOutput.type === "tool-error"
+						? { error_message: describeToolError(event.toolOutput.error) }
+						: {}),
 				},
 			});
 		},
@@ -273,4 +278,9 @@ export function createAiChatTurnTelemetry(input: {
 			}
 		},
 	};
+}
+
+function describeToolError(error: unknown) {
+	const message = error instanceof Error ? error.message : String(error);
+	return message.slice(0, 500);
 }
