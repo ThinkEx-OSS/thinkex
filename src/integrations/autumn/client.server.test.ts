@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { withAutumnCustomer } from "#/integrations/autumn/client.server";
-import { checkAutumnBalance } from "#/integrations/autumn/rest";
+import { checkAutumnBalance, trackAutumnBalance } from "#/integrations/autumn/rest";
 
 vi.mock("#/integrations/observability/operational-events", () => ({
 	recordOperationalFailure: () => {},
@@ -79,8 +79,40 @@ describe("withAutumnCustomer", () => {
 	it("makes a single request when the customer exists", async () => {
 		const calls = stubAutumn([new Response(JSON.stringify({ allowed: false, balance: null }))]);
 
-		await withAutumnCustomer(USER_ID, SECRET_KEY, check);
-
+		await expect(withAutumnCustomer(USER_ID, SECRET_KEY, check)).resolves.toEqual({
+			allowed: false,
+			balance: null,
+		});
 		expect(calls.map((call) => call.path)).toEqual(["balances.check"]);
+	});
+
+	it("rethrows other Autumn errors without creating a customer", async () => {
+		const calls = stubAutumn([
+			new Response(JSON.stringify({ code: "rate_limited" }), { status: 429 }),
+		]);
+
+		await expect(withAutumnCustomer(USER_ID, SECRET_KEY, check)).rejects.toThrow("429");
+		expect(calls.map((call) => call.path)).toEqual(["balances.check"]);
+	});
+
+	// Async track answers 202 for an unknown customer and drops the event, so
+	// tracking must be synchronous for the recovery to ever run.
+	it("tracks synchronously so a missing customer is recovered", async () => {
+		const calls = stubAutumn([
+			new Response(JSON.stringify({ code: "customer_not_found" }), { status: 404 }),
+			new Response(JSON.stringify({ id: USER_ID })),
+			new Response(JSON.stringify({ value: 1 })),
+		]);
+
+		await withAutumnCustomer(USER_ID, SECRET_KEY, () =>
+			trackAutumnBalance({ customerId: USER_ID, featureId: "file_uploads", secretKey: SECRET_KEY }),
+		);
+
+		expect(calls.map((call) => call.path)).toEqual([
+			"balances.track",
+			"customers.get_or_create",
+			"balances.track",
+		]);
+		expect(calls[0]?.body).toMatchObject({ async: false });
 	});
 });

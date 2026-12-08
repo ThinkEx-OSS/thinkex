@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 import { user } from "#/db/schema";
 import { createDbContext } from "#/db/server";
@@ -67,7 +67,11 @@ async function syncUserIsPro(userId: string, isPro: boolean) {
 
 	try {
 		dbContext = await createDbContext();
-		await dbContext.db.update(user).set({ isPro }).where(eq(user.id, userId));
+		// The guard makes repeats free while the cached session still disagrees.
+		await dbContext.db
+			.update(user)
+			.set({ isPro })
+			.where(and(eq(user.id, userId), ne(user.isPro, isPro)));
 	} catch (error) {
 		recordOperationalFailure({ distinctId: userId, error, event: "billing_is_pro_sync" });
 	} finally {
