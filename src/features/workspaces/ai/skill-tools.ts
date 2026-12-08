@@ -55,7 +55,13 @@ export function createAIThreadSkillTools(): ToolSet {
 
 function parseSkillMarkdown(raw: string, resources: Record<string, string>): BundledSkill {
 	const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(raw);
-	const description = frontmatter && /^description:\s*(.+)$/m.exec(frontmatter[1])?.[1]?.trim();
+	// Upstream skills often quote the description, since it is YAML with colons in it.
+	const description =
+		frontmatter &&
+		/^description:\s*(.+)$/m
+			.exec(frontmatter[1])?.[1]
+			?.trim()
+			.replace(/^"(.*)"$/, "$1");
 	if (!frontmatter || !description) {
 		throw new Error("Skill markdown must open with frontmatter containing a description");
 	}

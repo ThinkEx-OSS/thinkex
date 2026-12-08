@@ -7,6 +7,8 @@ describe("AI thread skill tools", () => {
 		const { activate_skill } = createAIThreadSkillTools();
 
 		expect(activate_skill?.description).toContain("widget-authoring:");
+		// Quoted YAML descriptions are listed without their quotes.
+		expect(activate_skill?.description).toContain("- socratic-tutor: Structured Socratic tutoring");
 	});
 
 	it("activates a skill with its instructions and bundled references inline", async () => {
