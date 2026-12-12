@@ -6,8 +6,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ProCrown } from "#/features/account/components/ProCrown";
 import { WorkspaceShareRoleMenu } from "#/features/workspaces/components/WorkspaceShareRoleMenu";
+import { getInitials } from "#/features/workspaces/components/workspace-share-initials";
 import {
 	getWorkspaceEmailInvitesQueryKey,
+	getWorkspaceInviteSuggestionsQueryKey,
 	getWorkspaceMembersQueryKey,
 } from "#/features/workspaces/components/workspace-share-queries";
 import {
@@ -27,15 +29,6 @@ import {
 	updateWorkspaceMemberRoleFn,
 } from "#/features/workspaces/members/workspace-member-functions";
 import { getAuthSessionQueryOptions } from "#/lib/session-query";
-
-function getInitials(name: string) {
-	const parts = name.trim().split(/\s+/).filter(Boolean);
-	const first = parts[0]?.[0] ?? "";
-	const second = parts[1]?.[0] ?? "";
-	const fallback = name[0] ?? "?";
-
-	return `${first}${second}`.toUpperCase() || fallback.toUpperCase();
-}
 
 function sortMembersWithCurrentUserFirst(
 	members: WorkspaceMemberSummary[],
@@ -91,9 +84,14 @@ export function WorkspaceShareMemberList({
 	const removeMemberMutation = useMutation({
 		mutationFn: removeWorkspaceMemberFn,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: getWorkspaceMembersQueryKey(workspaceId),
-			});
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: getWorkspaceMembersQueryKey(workspaceId),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: getWorkspaceInviteSuggestionsQueryKey(workspaceId),
+				}),
+			]);
 		},
 		onError: () => toast.error("Could not remove member"),
 	});
@@ -101,9 +99,14 @@ export function WorkspaceShareMemberList({
 	const cancelInviteMutation = useMutation({
 		mutationFn: cancelWorkspaceEmailInviteFn,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: getWorkspaceEmailInvitesQueryKey(workspaceId),
-			});
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: getWorkspaceEmailInvitesQueryKey(workspaceId),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: getWorkspaceInviteSuggestionsQueryKey(workspaceId),
+				}),
+			]);
 			toast.success("Invite cancelled");
 		},
 		onError: () => toast.error("Could not cancel invite"),

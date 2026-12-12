@@ -647,6 +647,34 @@ export const workspaceInvites = pgTable(
 	],
 );
 
+// People a user has shared workspaces with, for invite suggestions in the
+// share dialog. Keyed by normalized email so someone invited before they had
+// an account is still suggested; name and avatar come from joining `user` on
+// email at read time, so they stay current. Rows are written when invites are
+// sent and accepted, and kept when a member is later removed.
+export const userContacts = pgTable(
+	"user_contacts",
+	{
+		id: text("id").primaryKey(),
+		ownerUserId: text("owner_user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		email: text("email").notNull(),
+		interactionCount: integer("interaction_count").default(1).notNull(),
+		lastInteractedAt: timestamp("last_interacted_at", { withTimezone: true })
+			.defaultNow()
+			.notNull(),
+		// Set when the owner removes the suggestion; cleared when they share with
+		// this email again.
+		hiddenAt: timestamp("hidden_at", { withTimezone: true }),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+	},
+	(table) => [
+		uniqueIndex("user_contacts_owner_email_unique").on(table.ownerUserId, table.email),
+		index("user_contacts_owner_recent_idx").on(table.ownerUserId, table.lastInteractedAt),
+	],
+);
+
 const AI_CHAT_MESSAGE_ROLES = ["user", "assistant", "system"] as const;
 const AI_CHAT_MESSAGE_STATUSES = ["complete", "interrupted", "error"] as const;
 

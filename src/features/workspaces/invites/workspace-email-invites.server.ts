@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { user, workspaceInvites, workspaceMembers, workspaces } from "#/db/schema";
 import type { createDbContext } from "#/db/server";
+import { recordUserContacts } from "#/features/workspaces/contacts/workspace-contacts.server";
 import type { WorkspaceEmailInviteSummary } from "#/features/workspaces/contracts";
 import {
 	sendWorkspaceInviteEmails,
@@ -144,6 +145,8 @@ export async function createWorkspaceEmailInvites(
 
 	const [inviteContext] = await db
 		.select({
+			inviterEmail: user.email,
+			inviterIsAnonymous: user.isAnonymous,
 			inviterName: user.name,
 			workspaceName: workspaces.name,
 		})
@@ -188,6 +191,15 @@ export async function createWorkspaceEmailInvites(
 	});
 
 	const persisted = invitesToEmail.map((invite) => invite.email);
+
+	if (!inviteContext.inviterIsAnonymous) {
+		// Suggestions are a convenience: never fail the invite over them.
+		await recordUserContacts(db, {
+			ownerUserId: input.userId,
+			ownerEmail: inviteContext.inviterEmail,
+			emails: persisted,
+		}).catch((error) => console.error("[workspace-contacts] recording invitees failed:", error));
+	}
 	const failedToSend = await sendWorkspaceInviteEmails({
 		invites: invitesToEmail,
 		inviterName: inviteContext.inviterName,
