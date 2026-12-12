@@ -9,7 +9,7 @@ import { workspaceIdInputSchema } from "#/features/workspaces/contracts";
 import { withWorkspaceDb } from "#/features/workspaces/server/workspace-db";
 
 const hideInviteSuggestionInputSchema = z.object({
-	email: z.string().min(1).max(320),
+	email: z.string().min(1),
 });
 
 export const listWorkspaceInviteSuggestionsFn = createServerFn({ method: "GET" })

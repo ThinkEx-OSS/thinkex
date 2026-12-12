@@ -1,7 +1,12 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { user, userContacts, workspaceInvites, workspaceMembers } from "#/db/schema";
 import type { createDbContext } from "#/db/server";
+import {
+	buildInviteAcceptedContactWrites,
+	buildUserContactRows,
+	type UserContactWrite,
+} from "#/features/workspaces/contacts/contact-writes";
 import type { WorkspaceInviteSuggestion } from "#/features/workspaces/contacts/invite-suggestions";
 import {
 	getGrantableInviteRoles,
@@ -11,6 +16,7 @@ import {
 	getWorkspaceMemberRole,
 	WorkspaceForbiddenError,
 } from "#/features/workspaces/server/permissions";
+import { recordOperationalFailure } from "#/integrations/observability/operational-events";
 
 type Db = Awaited<ReturnType<typeof createDbContext>>["db"];
 
@@ -20,86 +26,118 @@ type Db = Awaited<ReturnType<typeof createDbContext>>["db"];
 export const inviteSuggestionLimit = 200;
 
 /**
- * Remember that `ownerUserId` shared a workspace with each of `emails`, so
- * they are suggested next time. Re-sharing bumps recency and count, and brings
- * back a suggestion the owner had hidden.
+ * Upsert every contact in one statement, so a pair recorded together lands
+ * together. Sharing again bumps recency and count, brings back a hidden
+ * suggestion, and keeps an account link once one is known.
  */
-export async function recordUserContacts(
-	db: Pick<Db, "insert">,
-	input: { ownerUserId: string; ownerEmail: string; emails: string[] },
-) {
-	const ownerEmail = normalizeInviteEmail(input.ownerEmail);
-	const emails = [...new Set(input.emails.map(normalizeInviteEmail))].filter(
-		(email) => email && email !== ownerEmail,
-	);
+async function upsertUserContacts(db: Pick<Db, "insert">, writes: UserContactWrite[]) {
+	const rows = buildUserContactRows(writes, new Date());
 
-	if (emails.length === 0) {
+	if (rows.length === 0) {
 		return;
 	}
 
-	const now = new Date();
-
 	await db
 		.insert(userContacts)
-		.values(
-			emails.map((email) => ({
-				id: crypto.randomUUID(),
-				ownerUserId: input.ownerUserId,
-				email,
-				lastInteractedAt: now,
-			})),
-		)
+		.values(rows)
 		.onConflictDoUpdate({
 			target: [userContacts.ownerUserId, userContacts.email],
 			set: {
+				contactUserId: sql`coalesce(excluded.contact_user_id, ${userContacts.contactUserId})`,
 				interactionCount: sql`${userContacts.interactionCount} + 1`,
-				lastInteractedAt: now,
+				lastInteractedAt: sql`excluded.last_interacted_at`,
 				hiddenAt: null,
 			},
 		});
 }
 
+function getPostgresErrorCode(error: unknown): string | undefined {
+	for (let current = error, depth = 0; current && depth < 3; depth++) {
+		if (typeof current !== "object") {
+			return undefined;
+		}
+		const code = (current as { code?: unknown }).code;
+		if (typeof code === "string") {
+			return code;
+		}
+		current = (current as { cause?: unknown }).cause;
+	}
+	return undefined;
+}
+
 /**
- * Record both directions after someone joins through an invite: the person
- * who sent it now suggests the joiner, and the joiner suggests them. Anonymous
- * accounts are left out on both sides.
+ * Suggestions are a convenience: a failure here must never fail the invite
+ * or join that triggered it. The report carries only the operation and the
+ * Postgres error code. Query errors embed the SQL parameters, which are
+ * email addresses, so the original error is never logged.
  */
+async function runContactWrite(
+	write: () => Promise<void>,
+	report: { event: string; distinctId: string },
+) {
+	try {
+		await write();
+	} catch (error) {
+		const safeError = new Error("Recording user contacts failed.");
+		safeError.name = "UserContactsWriteError";
+		recordOperationalFailure({
+			distinctId: report.distinctId,
+			error: safeError,
+			event: report.event,
+			fields: { db_error_code: getPostgresErrorCode(error) ?? null },
+		});
+	}
+}
+
+/** After email invites are sent: each invited address becomes a suggestion. */
+export async function recordInvitedContacts(
+	db: Pick<Db, "insert">,
+	input: { inviterUserId: string; inviterEmail: string; emails: string[] },
+) {
+	await runContactWrite(
+		() =>
+			upsertUserContacts(
+				db,
+				input.emails.map((email) => ({
+					ownerUserId: input.inviterUserId,
+					ownerEmail: input.inviterEmail,
+					email,
+				})),
+			),
+		{ event: "user_contacts_record_invited", distinctId: input.inviterUserId },
+	);
+}
+
+/** After an email invite is accepted; see `buildInviteAcceptedContactWrites`. */
 export async function recordInviteAcceptedContacts(
 	db: Pick<Db, "insert" | "select">,
-	input: { inviterUserId: string; joinerUserId: string },
+	input: { inviterUserId: string; joinerUserId: string; invitedEmail: string },
 ) {
-	if (input.inviterUserId === input.joinerUserId) {
-		return;
-	}
+	await runContactWrite(
+		async () => {
+			const people = await db
+				.select({ id: user.id, email: user.email, isAnonymous: user.isAnonymous })
+				.from(user)
+				.where(inArray(user.id, [input.inviterUserId, input.joinerUserId]));
 
-	const people = await db
-		.select({ id: user.id, email: user.email, isAnonymous: user.isAnonymous })
-		.from(user)
-		.where(inArray(user.id, [input.inviterUserId, input.joinerUserId]));
-
-	const inviter = people.find((person) => person.id === input.inviterUserId);
-	const joiner = people.find((person) => person.id === input.joinerUserId);
-
-	if (!inviter || !joiner || inviter.isAnonymous || joiner.isAnonymous) {
-		return;
-	}
-
-	await recordUserContacts(db, {
-		ownerUserId: inviter.id,
-		ownerEmail: inviter.email,
-		emails: [joiner.email],
-	});
-	await recordUserContacts(db, {
-		ownerUserId: joiner.id,
-		ownerEmail: joiner.email,
-		emails: [inviter.email],
-	});
+			await upsertUserContacts(
+				db,
+				buildInviteAcceptedContactWrites({
+					inviter: people.find((person) => person.id === input.inviterUserId),
+					joiner: people.find((person) => person.id === input.joinerUserId),
+					invitedEmail: input.invitedEmail,
+				}),
+			);
+		},
+		{ event: "user_contacts_record_invite_accepted", distinctId: input.joinerUserId },
+	);
 }
 
 /**
  * The current user's past collaborators to suggest when inviting people to
  * this workspace, most recent first. Leaves out anyone already a member or
- * with a pending invite here, and anyone the user hid.
+ * with a live invite here, anyone the user hid, and anonymous accounts.
+ * Names and avatars appear only for people linked by an accepted invite.
  */
 export async function listWorkspaceInviteSuggestions(
 	db: Db,
@@ -111,13 +149,20 @@ export async function listWorkspaceInviteSuggestions(
 		throw new WorkspaceForbiddenError();
 	}
 
+	const memberUserIds = db
+		.select({ userId: workspaceMembers.userId })
+		.from(workspaceMembers)
+		.where(eq(workspaceMembers.workspaceId, input.workspaceId));
+
 	const memberEmails = db
 		.select({ email: sql`lower(${user.email})` })
 		.from(workspaceMembers)
 		.innerJoin(user, eq(workspaceMembers.userId, user.id))
 		.where(eq(workspaceMembers.workspaceId, input.workspaceId));
 
-	const pendingInviteEmails = db
+	// Same rule as the dialog's pending-invite list: an expired invite no
+	// longer counts, so its invitee is suggested again.
+	const liveInviteEmails = db
 		.select({ email: sql`lower(${workspaceInvites.email})` })
 		.from(workspaceInvites)
 		.where(
@@ -127,6 +172,7 @@ export async function listWorkspaceInviteSuggestions(
 				eq(workspaceInvites.status, "pending"),
 				// A null here would make `not in` reject every row.
 				isNotNull(workspaceInvites.email),
+				or(isNull(workspaceInvites.expiresAt), gt(workspaceInvites.expiresAt, new Date())),
 			),
 		);
 
@@ -135,24 +181,28 @@ export async function listWorkspaceInviteSuggestions(
 			email: userContacts.email,
 			name: user.name,
 			image: user.image,
-			isAnonymous: user.isAnonymous,
 		})
 		.from(userContacts)
-		.leftJoin(user, eq(user.email, userContacts.email))
+		.leftJoin(user, eq(user.id, userContacts.contactUserId))
 		.where(
 			and(
 				eq(userContacts.ownerUserId, input.userId),
 				isNull(userContacts.hiddenAt),
+				// Before the limit, so anonymous rows never take a slot. No linked
+				// account (null) still qualifies.
+				sql`${user.isAnonymous} is not true`,
 				sql`${userContacts.email} not in (${memberEmails})`,
-				sql`${userContacts.email} not in (${pendingInviteEmails})`,
+				or(
+					isNull(userContacts.contactUserId),
+					sql`${userContacts.contactUserId} not in (${memberUserIds})`,
+				),
+				sql`${userContacts.email} not in (${liveInviteEmails})`,
 			),
 		)
 		.orderBy(desc(userContacts.lastInteractedAt), desc(userContacts.interactionCount))
 		.limit(inviteSuggestionLimit);
 
-	return rows
-		.filter((row) => !row.isAnonymous)
-		.map((row) => ({ email: row.email, name: row.name, image: row.image }));
+	return rows;
 }
 
 export async function hideInviteSuggestion(

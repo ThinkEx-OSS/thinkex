@@ -647,10 +647,9 @@ export const workspaceInvites = pgTable(
 	],
 );
 
-// People a user has shared workspaces with, for invite suggestions in the
-// share dialog. Keyed by normalized email so someone invited before they had
-// an account is still suggested; name and avatar come from joining `user` on
-// email at read time, so they stay current. Rows are written when invites are
+// People a user has shared workspaces with by email, for invite suggestions in
+// the share dialog. Keyed by normalized email so someone invited before they
+// had an account is still suggested. Rows are written when email invites are
 // sent and accepted, and kept when a member is later removed.
 export const userContacts = pgTable(
 	"user_contacts",
@@ -660,6 +659,11 @@ export const userContacts = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		email: text("email").notNull(),
+		// The account behind this email, set only once that person accepted an
+		// invite between the two users. Names and avatars are read through it,
+		// never by matching the email, so inviting an address does not reveal
+		// who owns it.
+		contactUserId: text("contact_user_id").references(() => user.id, { onDelete: "set null" }),
 		interactionCount: integer("interaction_count").default(1).notNull(),
 		lastInteractedAt: timestamp("last_interacted_at", { withTimezone: true })
 			.defaultNow()

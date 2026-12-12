@@ -53,6 +53,7 @@ async function getPendingWorkspaceInviteByToken(db: Db, token: string) {
 	const [row] = await db
 		.select({
 			createdByUserId: workspaceInvites.createdByUserId,
+			email: workspaceInvites.email,
 			expiresAt: workspaceInvites.expiresAt,
 			id: workspaceInvites.id,
 			inviterName: user.name,
@@ -135,12 +136,16 @@ export async function acceptWorkspaceInvite(db: Db, input: { token: string; user
 		throw new WorkspaceInviteError("Invite could not be accepted.");
 	}
 
-	// Email invites and share links alike: whoever sent it and whoever joined
-	// are suggested to each other from now on.
-	await recordInviteAcceptedContacts(db, {
-		inviterUserId: invite.createdByUserId,
-		joinerUserId: input.userId,
-	}).catch((error) => console.error("[workspace-contacts] recording invite accept failed:", error));
+	// Email invites only. A share link is one shared token per role that
+	// anyone allowed to invite may copy, so it cannot say who shared it, and
+	// recording it would expose emails that membership never revealed.
+	if (invite.type === "email" && invite.email) {
+		await recordInviteAcceptedContacts(db, {
+			inviterUserId: invite.createdByUserId,
+			joinerUserId: input.userId,
+			invitedEmail: invite.email,
+		});
+	}
 
 	capturePostHogServerEvent({
 		distinctId: input.userId,

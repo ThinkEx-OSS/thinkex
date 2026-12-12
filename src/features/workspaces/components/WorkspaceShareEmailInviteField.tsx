@@ -15,6 +15,8 @@ import {
 } from "#/features/workspaces/components/workspace-share-queries";
 import {
 	filterInviteSuggestions,
+	getDefaultHighlightIndex,
+	getInviteSuggestionKeyAction,
 	type WorkspaceInviteSuggestion,
 } from "#/features/workspaces/contacts/invite-suggestions";
 import { hideInviteSuggestionFn } from "#/features/workspaces/contacts/workspace-contacts-functions";
@@ -60,25 +62,22 @@ export function WorkspaceShareEmailInviteField({
 	const activeIndex = showSuggestions
 		? Math.min(highlightedIndex, visibleSuggestions.length - 1)
 		: -1;
-	const suggestionByEmail = new Map(
-		allSuggestions.map((suggestion) => [suggestion.email, suggestion] as const),
-	);
-
 	const hideSuggestionMutation = useMutation({
 		mutationFn: hideInviteSuggestionFn,
-		onMutate: ({ data }) => {
-			queryClient.setQueryData(
-				getWorkspaceInviteSuggestionsQueryKey(workspaceId),
-				(current: WorkspaceInviteSuggestion[] | undefined) =>
-					current?.filter((suggestion) => suggestion.email !== data.email),
+		onMutate: async ({ data }) => {
+			const queryKey = getWorkspaceInviteSuggestionsQueryKey(workspaceId);
+			// A fetch already in flight would land after this and put the row back.
+			await queryClient.cancelQueries({ queryKey });
+			queryClient.setQueryData(queryKey, (current: WorkspaceInviteSuggestion[] | undefined) =>
+				current?.filter((suggestion) => suggestion.email !== data.email),
 			);
 		},
-		onError: () => {
-			toast.error("Could not remove suggestion");
-			void queryClient.invalidateQueries({
+		onError: () => toast.error("Could not remove suggestion"),
+		// Success or failure, refetch so the list matches what was saved.
+		onSettled: () =>
+			queryClient.invalidateQueries({
 				queryKey: getWorkspaceInviteSuggestionsQueryKey(workspaceId),
-			});
-		},
+			}),
 	});
 
 	const createInvitesMutation = useMutation({
@@ -179,21 +178,6 @@ export function WorkspaceShareEmailInviteField({
 		inputRef.current?.focus();
 	}
 
-	function moveHighlight(step: 1 | -1) {
-		setAreSuggestionsDismissed(false);
-		setHighlightedIndex((current) => {
-			const count = visibleSuggestions.length;
-			if (count === 0) {
-				return -1;
-			}
-			const from = Math.min(current, count - 1);
-			if (from === -1) {
-				return step === 1 ? 0 : count - 1;
-			}
-			return (from + step + count) % count;
-		});
-	}
-
 	function commitInputValue({ showErrors = false } = {}) {
 		if (!inputValue.trim()) {
 			return;
@@ -258,9 +242,7 @@ export function WorkspaceShareEmailInviteField({
 								variant="secondary"
 								className="max-w-full shrink-0 gap-1 rounded-md py-1 pr-1 pl-2"
 							>
-								<span className="truncate" title={email}>
-									{suggestionByEmail.get(email)?.name ?? email}
-								</span>
+								<span className="truncate">{email}</span>
 								<Button
 									type="button"
 									variant="ghost"
@@ -285,6 +267,7 @@ export function WorkspaceShareEmailInviteField({
 							aria-autocomplete="list"
 							aria-expanded={showSuggestions}
 							aria-controls={showSuggestions ? suggestionsListId : undefined}
+							aria-describedby={showSuggestions ? `${suggestionsListId}-hint` : undefined}
 							aria-activedescendant={
 								activeIndex >= 0 ? `${suggestionsListId}-${activeIndex}` : undefined
 							}
@@ -292,35 +275,61 @@ export function WorkspaceShareEmailInviteField({
 							placeholder={draftEmails.length === 0 ? "Add people by email" : "Add another"}
 							className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
 							onChange={(event) => {
-								setInputValue(event.target.value);
+								const nextValue = event.target.value;
+								setInputValue(nextValue);
 								setAreSuggestionsDismissed(false);
-								// Typing highlights the best match so Enter picks it; with an empty
-								// field nothing is highlighted and Enter sends as before.
-								setHighlightedIndex(event.target.value.trim() ? 0 : -1);
+								setHighlightedIndex(
+									getDefaultHighlightIndex(
+										nextValue,
+										filterInviteSuggestions(allSuggestions, nextValue, draftEmails),
+									),
+								);
 							}}
 							onFocus={() => setIsInputFocused(true)}
 							onKeyDown={(event) => {
-								if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-									if (visibleSuggestions.length > 0) {
+								const action = getInviteSuggestionKeyAction({
+									key: event.key,
+									shiftKey: event.shiftKey,
+									isComposing: event.nativeEvent.isComposing,
+									isOpen: showSuggestions,
+									activeIndex,
+									count: visibleSuggestions.length,
+								});
+
+								switch (action.type) {
+									case "composing":
+										return;
+									case "move":
 										event.preventDefault();
-										moveHighlight(event.key === "ArrowDown" ? 1 : -1);
+										setAreSuggestionsDismissed(false);
+										setHighlightedIndex(action.index);
+										return;
+									case "dismiss":
+										// Close the list, not the dialog.
+										event.preventDefault();
+										event.stopPropagation();
+										setAreSuggestionsDismissed(true);
+										return;
+									case "pick": {
+										const suggestion = visibleSuggestions[action.index];
+										if (suggestion) {
+											event.preventDefault();
+											pickSuggestion(suggestion);
+											return;
+										}
+										break;
 									}
-									return;
-								}
-
-								if (event.key === "Escape" && showSuggestions) {
-									// Close the list, not the dialog.
-									event.preventDefault();
-									event.stopPropagation();
-									setAreSuggestionsDismissed(true);
-									return;
-								}
-
-								const highlighted = activeIndex >= 0 ? visibleSuggestions[activeIndex] : undefined;
-								if (highlighted && (event.key === "Enter" || event.key === "Tab")) {
-									event.preventDefault();
-									pickSuggestion(highlighted);
-									return;
+									case "hide": {
+										const suggestion = visibleSuggestions[action.index];
+										if (suggestion) {
+											event.preventDefault();
+											hideSuggestionMutation.mutate({ data: { email: suggestion.email } });
+											return;
+										}
+										break;
+									}
+									case "default":
+										break;
 								}
 
 								if (event.key === "Enter" || event.key === ",") {
@@ -378,6 +387,11 @@ export function WorkspaceShareEmailInviteField({
 				</div>
 			</div>
 
+			{showSuggestions ? (
+				<p id={`${suggestionsListId}-hint`} className="sr-only">
+					Use the arrow keys to choose, Enter to add, and Shift+Delete to stop suggesting someone.
+				</p>
+			) : null}
 			{showSuggestions ? (
 				<div
 					id={suggestionsListId}
@@ -459,6 +473,8 @@ function WorkspaceShareSuggestionRow({
 					isHighlighted && "opacity-100",
 				)}
 				aria-label={`Stop suggesting ${suggestion.email}`}
+				aria-keyshortcuts="Shift+Delete"
+				title="Stop suggesting (Shift+Delete)"
 				onClick={(event) => {
 					event.stopPropagation();
 					onHide();
