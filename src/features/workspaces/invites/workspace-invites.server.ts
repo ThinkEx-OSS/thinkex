@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { user, workspaceInvites, workspaceMembers, workspaces } from "#/db/schema";
 import type { createDbContext } from "#/db/server";
+import { recordInviteAcceptedContacts } from "#/features/workspaces/contacts/workspace-contacts.server";
 import type { WorkspaceRole } from "#/features/workspaces/invites/workspace-invite-rules";
 import {
 	createInviteToken,
@@ -51,6 +52,8 @@ function getAcceptedMembershipRoleSql(inviteRole: WorkspaceRole) {
 async function getPendingWorkspaceInviteByToken(db: Db, token: string) {
 	const [row] = await db
 		.select({
+			createdByUserId: workspaceInvites.createdByUserId,
+			email: workspaceInvites.email,
 			expiresAt: workspaceInvites.expiresAt,
 			id: workspaceInvites.id,
 			inviterName: user.name,
@@ -131,6 +134,17 @@ export async function acceptWorkspaceInvite(db: Db, input: { token: string; user
 
 	if (!membership) {
 		throw new WorkspaceInviteError("Invite could not be accepted.");
+	}
+
+	// Email invites only. A share link is one shared token per role that
+	// anyone allowed to invite may copy, so it cannot say who shared it, and
+	// recording it would expose emails that membership never revealed.
+	if (invite.type === "email" && invite.email) {
+		await recordInviteAcceptedContacts(db, {
+			inviterUserId: invite.createdByUserId,
+			joinerUserId: input.userId,
+			invitedEmail: invite.email,
+		});
 	}
 
 	capturePostHogServerEvent({

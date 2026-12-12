@@ -1,6 +1,7 @@
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { listWorkspaceInviteSuggestionsFn } from "#/features/workspaces/contacts/workspace-contacts-functions";
 import type { WorkspaceMembershipRole } from "#/features/workspaces/contracts";
 import {
 	getWorkspaceInviteLinkFn,
@@ -58,6 +59,17 @@ export function getWorkspaceMembersQueryKey(workspaceId: string) {
 
 export function getWorkspaceEmailInvitesQueryKey(workspaceId: string) {
 	return ["workspace-email-invites", workspaceId] as const;
+}
+
+export function getWorkspaceInviteSuggestionsQueryKey(workspaceId: string) {
+	return ["workspace-invite-suggestions", workspaceId] as const;
+}
+
+export function getWorkspaceInviteSuggestionsQueryOptions(workspaceId: string) {
+	return queryOptions({
+		queryKey: getWorkspaceInviteSuggestionsQueryKey(workspaceId),
+		queryFn: () => listWorkspaceInviteSuggestionsFn({ data: { workspaceId } }),
+	});
 }
 
 export function getWorkspaceInviteLinkQueryKey(workspaceId: string, role: WorkspaceMembershipRole) {

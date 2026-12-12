@@ -16,6 +16,7 @@ import {
 	getWorkspaceInvitePreview,
 	WorkspaceInviteError,
 } from "#/features/workspaces/invites/workspace-invites.server";
+import { inviteEmailInputSchema } from "#/features/workspaces/invites/workspace-invite-rules";
 import { withDb, withWorkspaceDb } from "#/features/workspaces/server/workspace-db";
 
 const workspaceInviteLinkInputSchema = z.object({
@@ -30,7 +31,7 @@ const workspaceInviteTokenSchema = z.object({
 const workspaceEmailInviteInputSchema = z.object({
 	workspaceId: z.string().min(1),
 	role: workspaceMembershipRoleSchema,
-	emails: z.array(z.string().min(1)).min(1).max(50),
+	emails: z.array(inviteEmailInputSchema).min(1).max(50),
 });
 
 const cancelWorkspaceEmailInviteInputSchema = z.object({

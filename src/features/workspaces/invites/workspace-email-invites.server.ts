@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 
 import { user, workspaceInvites, workspaceMembers, workspaces } from "#/db/schema";
 import type { createDbContext } from "#/db/server";
+import { recordInvitedContacts } from "#/features/workspaces/contacts/workspace-contacts.server";
 import type { WorkspaceEmailInviteSummary } from "#/features/workspaces/contracts";
 import {
 	sendWorkspaceInviteEmails,
@@ -144,6 +145,8 @@ export async function createWorkspaceEmailInvites(
 
 	const [inviteContext] = await db
 		.select({
+			inviterEmail: user.email,
+			inviterIsAnonymous: user.isAnonymous,
 			inviterName: user.name,
 			workspaceName: workspaces.name,
 		})
@@ -188,6 +191,14 @@ export async function createWorkspaceEmailInvites(
 	});
 
 	const persisted = invitesToEmail.map((invite) => invite.email);
+
+	if (!inviteContext.inviterIsAnonymous) {
+		await recordInvitedContacts(db, {
+			inviterUserId: input.userId,
+			inviterEmail: inviteContext.inviterEmail,
+			emails: persisted,
+		});
+	}
 	const failedToSend = await sendWorkspaceInviteEmails({
 		invites: invitesToEmail,
 		inviterName: inviteContext.inviterName,

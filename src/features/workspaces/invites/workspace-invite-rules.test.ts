@@ -7,8 +7,10 @@ import {
 	getDefaultInviteLinkExpiresAt,
 	getDefaultInviteRole,
 	getGrantableInviteRoles,
+	inviteEmailInputSchema,
 	isInviteExpired,
 	isValidInviteEmail,
+	maxInviteEmailLength,
 	normalizeInviteEmail,
 } from "#/features/workspaces/invites/workspace-invite-rules";
 
@@ -49,5 +51,21 @@ describe("workspace invite rules", () => {
 		expect(isValidInviteEmail("ada@example.com")).toBe(true);
 		expect(isValidInviteEmail("missing-domain")).toBe(false);
 		expect(isValidInviteEmail("space @example.com")).toBe(false);
+	});
+});
+
+describe("invite email length", () => {
+	const longest = `${"a".repeat(maxInviteEmailLength - "@x.io".length)}@x.io`;
+
+	it("accepts a 320-character address and rejects a longer one", () => {
+		expect(longest).toHaveLength(320);
+		expect(isValidInviteEmail(longest)).toBe(true);
+		expect(isValidInviteEmail(`a${longest}`)).toBe(false);
+	});
+
+	it("bounds server input after normalizing, so whitespace never counts", () => {
+		expect(inviteEmailInputSchema.parse(`  ${longest.toUpperCase()}  `)).toBe(longest);
+		expect(inviteEmailInputSchema.safeParse(`a${longest}`).success).toBe(false);
+		expect(inviteEmailInputSchema.safeParse("   ").success).toBe(false);
 	});
 });
