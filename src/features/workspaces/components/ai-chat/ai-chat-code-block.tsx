@@ -179,9 +179,15 @@ const highlightCode = (
 
 	const tokensCacheKey = getTokensCacheKey(code, language);
 
-	// Return cached result if available
+	// Return cached result if available. A subscriber still hears about it:
+	// when Shiki is warm, the highlight started during render can finish
+	// before the component's effect subscribes, and the render-time fallback
+	// (memoized by the React Compiler) would otherwise stay plain forever.
 	const cached = tokensCache.get(tokensCacheKey);
 	if (cached) {
+		if (callback) {
+			queueMicrotask(() => callback(cached));
+		}
 		return cached;
 	}
 
@@ -230,6 +236,24 @@ const highlightCode = (
 	return null;
 };
 
+// With dual themes Shiki returns bg/fg as inline-style fragments, e.g.
+// "#fff;--shiki-dark-bg:#24292e". Passed straight to backgroundColor the
+// browser rejects the whole value, so split out the light color and the
+// --shiki-dark* variables the dark: classes read.
+const parseShikiRootStyle = (value: string, property: "backgroundColor" | "color") => {
+	const [base, ...declarations] = value.split(";");
+	const style: Record<string, string> = { [property]: base.trim() };
+
+	for (const declaration of declarations) {
+		const separator = declaration.indexOf(":");
+		if (separator > 0) {
+			style[declaration.slice(0, separator).trim()] = declaration.slice(separator + 1).trim();
+		}
+	}
+
+	return style;
+};
+
 function CodeBlockBody({
 	tokenized,
 	showLineNumbers,
@@ -247,10 +271,12 @@ function CodeBlockBody({
 				"dark:!bg-[var(--shiki-dark-bg)] dark:!text-[var(--shiki-dark)] m-0 p-4 text-sm",
 				className,
 			)}
-			style={{
-				backgroundColor: tokenized.bg,
-				color: tokenized.fg,
-			}}
+			style={
+				{
+					...parseShikiRootStyle(tokenized.bg, "backgroundColor"),
+					...parseShikiRootStyle(tokenized.fg, "color"),
+				} as CSSProperties
+			}
 		>
 			<code
 				className={cn(
