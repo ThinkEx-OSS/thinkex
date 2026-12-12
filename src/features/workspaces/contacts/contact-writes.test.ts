@@ -45,51 +45,65 @@ describe("buildUserContactRows", () => {
 
 describe("buildInviteAcceptedContactWrites", () => {
 	const inviter = { id: "inviter", email: "inviter@x.com", isAnonymous: false };
-	const joiner = { id: "joiner", email: "joiner.work@x.com", isAnonymous: false };
+	const joiner = { id: "joiner", email: "joiner@x.com", isAnonymous: false };
 
 	it("links the invited address to the joiner and suggests the inviter back", () => {
 		expect(
-			buildInviteAcceptedContactWrites({ inviter, joiner, invitedEmail: "joiner@x.com" }),
+			buildInviteAcceptedContactWrites({ inviter, joiner, invitedEmail: " Joiner@X.com" }),
 		).toEqual([
 			{
 				ownerUserId: "inviter",
 				ownerEmail: "inviter@x.com",
-				email: "joiner@x.com",
+				email: " Joiner@X.com",
 				contactUserId: "joiner",
 			},
 			{
 				ownerUserId: "joiner",
-				ownerEmail: "joiner.work@x.com",
+				ownerEmail: "joiner@x.com",
 				email: "inviter@x.com",
 				contactUserId: "inviter",
 			},
 		]);
 	});
 
-	it("does not reveal the joiner's own address when it differs from the invited one", () => {
-		const writes = buildInviteAcceptedContactWrites({
-			inviter,
-			joiner,
-			invitedEmail: "joiner@x.com",
-		});
+	it("records nothing when a different account accepts a forwarded invite", () => {
+		const forwardee = { id: "forwardee", email: "someone.else@x.com", isAnonymous: false };
 
-		expect(writes.some((write) => write.email === joiner.email)).toBe(false);
+		expect(
+			buildInviteAcceptedContactWrites({
+				inviter,
+				joiner: forwardee,
+				invitedEmail: "joiner@x.com",
+			}),
+		).toEqual([]);
 	});
 
 	it("records nothing for anonymous accounts, self-invites, or missing accounts", () => {
 		const anonymous = { ...joiner, isAnonymous: true };
 
 		expect(
-			buildInviteAcceptedContactWrites({ inviter, joiner: anonymous, invitedEmail: "a@x.com" }),
+			buildInviteAcceptedContactWrites({
+				inviter,
+				joiner: anonymous,
+				invitedEmail: "joiner@x.com",
+			}),
 		).toEqual([]);
 		expect(
-			buildInviteAcceptedContactWrites({ inviter: anonymous, joiner, invitedEmail: "a@x.com" }),
+			buildInviteAcceptedContactWrites({
+				inviter: { ...inviter, isAnonymous: true },
+				joiner,
+				invitedEmail: "joiner@x.com",
+			}),
 		).toEqual([]);
 		expect(
-			buildInviteAcceptedContactWrites({ inviter, joiner: inviter, invitedEmail: "a@x.com" }),
+			buildInviteAcceptedContactWrites({ inviter, joiner: inviter, invitedEmail: "inviter@x.com" }),
 		).toEqual([]);
 		expect(
-			buildInviteAcceptedContactWrites({ inviter, joiner: undefined, invitedEmail: "a@x.com" }),
+			buildInviteAcceptedContactWrites({
+				inviter,
+				joiner: undefined,
+				invitedEmail: "joiner@x.com",
+			}),
 		).toEqual([]);
 	});
 });

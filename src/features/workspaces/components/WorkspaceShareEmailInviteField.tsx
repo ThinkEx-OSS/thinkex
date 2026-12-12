@@ -178,6 +178,19 @@ export function WorkspaceShareEmailInviteField({
 		inputRef.current?.focus();
 	}
 
+	function hideSuggestion(suggestion: WorkspaceInviteSuggestion) {
+		hideSuggestionMutation.mutate({ data: { email: suggestion.email } });
+		// Re-pick the highlight from what remains, as if just typed. Keeping the
+		// old index would land on the next person, and Enter would add them
+		// instead of the address in the field.
+		setHighlightedIndex(
+			getDefaultHighlightIndex(
+				inputValue,
+				visibleSuggestions.filter((entry) => entry.email !== suggestion.email),
+			),
+		);
+	}
+
 	function commitInputValue({ showErrors = false } = {}) {
 		if (!inputValue.trim()) {
 			return;
@@ -291,6 +304,7 @@ export function WorkspaceShareEmailInviteField({
 									key: event.key,
 									shiftKey: event.shiftKey,
 									isComposing: event.nativeEvent.isComposing,
+									keyCode: event.nativeEvent.keyCode,
 									isOpen: showSuggestions,
 									activeIndex,
 									count: visibleSuggestions.length,
@@ -323,7 +337,7 @@ export function WorkspaceShareEmailInviteField({
 										const suggestion = visibleSuggestions[action.index];
 										if (suggestion) {
 											event.preventDefault();
-											hideSuggestionMutation.mutate({ data: { email: suggestion.email } });
+											hideSuggestion(suggestion);
 											return;
 										}
 										break;
@@ -406,7 +420,7 @@ export function WorkspaceShareEmailInviteField({
 							isHighlighted={index === activeIndex}
 							suggestion={suggestion}
 							onHighlight={() => setHighlightedIndex(index)}
-							onHide={() => hideSuggestionMutation.mutate({ data: { email: suggestion.email } })}
+							onHide={() => hideSuggestion(suggestion)}
 							onPick={() => pickSuggestion(suggestion)}
 						/>
 					))}

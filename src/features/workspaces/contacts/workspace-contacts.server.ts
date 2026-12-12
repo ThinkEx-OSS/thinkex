@@ -89,7 +89,11 @@ async function runContactWrite(
 	}
 }
 
-/** After email invites are sent: each invited address becomes a suggestion. */
+/**
+ * Once email invites are saved, each invited address becomes a suggestion.
+ * Runs before the emails go out on purpose: an invite whose email fails to
+ * send still exists and can be resent, so the person was still invited.
+ */
 export async function recordInvitedContacts(
 	db: Pick<Db, "insert">,
 	input: { inviterUserId: string; inviterEmail: string; emails: string[] },

@@ -676,6 +676,7 @@ export const userContacts = pgTable(
 	(table) => [
 		uniqueIndex("user_contacts_owner_email_unique").on(table.ownerUserId, table.email),
 		index("user_contacts_owner_recent_idx").on(table.ownerUserId, table.lastInteractedAt),
+		index("user_contacts_contact_user_id_idx").on(table.contactUserId),
 	],
 );
 

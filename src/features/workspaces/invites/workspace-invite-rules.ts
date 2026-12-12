@@ -71,6 +71,9 @@ export function getAssignableMemberRoles(actorRole: WorkspaceRole): WorkspaceRol
 
 const inviteEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The longest address SMTP can carry (RFC 5321), for input bounds. */
+export const maxInviteEmailLength = 320;
+
 export function normalizeInviteEmail(email: string) {
 	return email.trim().toLowerCase();
 }

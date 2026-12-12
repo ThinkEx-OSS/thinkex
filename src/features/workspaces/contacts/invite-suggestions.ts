@@ -101,11 +101,14 @@ export function getInviteSuggestionKeyAction(input: {
 	key: string;
 	shiftKey: boolean;
 	isComposing: boolean;
+	/** Safari reports the Enter that confirms IME text with isComposing false
+	 * but keyCode 229, so both are checked. */
+	keyCode: number;
 	isOpen: boolean;
 	activeIndex: number;
 	count: number;
 }): InviteSuggestionKeyAction {
-	if (input.isComposing) {
+	if (input.isComposing || input.keyCode === 229) {
 		return { type: "composing" };
 	}
 

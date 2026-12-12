@@ -79,10 +79,23 @@ describe("getDefaultHighlightIndex", () => {
 });
 
 describe("getInviteSuggestionKeyAction", () => {
-	const open = { shiftKey: false, isComposing: false, isOpen: true, activeIndex: 0, count: 3 };
+	const open = {
+		shiftKey: false,
+		isComposing: false,
+		keyCode: 0,
+		isOpen: true,
+		activeIndex: 0,
+		count: 3,
+	};
 
 	it("leaves every key to an IME that is composing", () => {
 		expect(getInviteSuggestionKeyAction({ ...open, key: "Enter", isComposing: true })).toEqual({
+			type: "composing",
+		});
+	});
+
+	it("treats keyCode 229 as composing, for Safari's IME confirm", () => {
+		expect(getInviteSuggestionKeyAction({ ...open, key: "Enter", keyCode: 229 })).toEqual({
 			type: "composing",
 		});
 	});

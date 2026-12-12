@@ -63,11 +63,14 @@ interface InvitePerson {
 }
 
 /**
- * After an email invite is accepted: the inviter's suggestion for the address
- * they typed gets linked to the account that accepted it, and the joiner gets
- * the inviter as a suggestion. The joiner's own address is not added for the
- * inviter, because it may differ from the one they invited. Nothing is
- * recorded for anonymous accounts or self-invites.
+ * After an email invite is accepted. Any signed-in account holding the token
+ * can accept, so the link is trusted only when the accepting account's email
+ * is exactly the invited address. Then the inviter's suggestion for that
+ * address is linked to the account (showing its name and avatar), and the
+ * joiner gets the inviter as a suggestion. A forwarded invite accepted by
+ * someone else records nothing, so it neither shows an unrelated account
+ * under the invited address nor reveals the inviter's email to a stranger.
+ * Nothing is recorded for anonymous accounts or self-invites either.
  */
 export function buildInviteAcceptedContactWrites(input: {
 	inviter: InvitePerson | undefined;
@@ -81,7 +84,8 @@ export function buildInviteAcceptedContactWrites(input: {
 		!joiner ||
 		inviter.id === joiner.id ||
 		inviter.isAnonymous ||
-		joiner.isAnonymous
+		joiner.isAnonymous ||
+		normalizeInviteEmail(joiner.email) !== normalizeInviteEmail(input.invitedEmail)
 	) {
 		return [];
 	}

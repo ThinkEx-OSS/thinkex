@@ -1,5 +1,5 @@
 {
-  "id": "0b55ade0-41c2-4b24-a457-ba4d686ae54a",
+  "id": "306450b3-0d68-45da-a1cd-f086a3f8a230",
   "prevId": "4a537dd1-3ec4-4705-b96f-caa00e3a96aa",
   "version": "7",
   "dialect": "postgresql",
@@ -1936,6 +1936,21 @@
             },
             {
               "expression": "last_interacted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_contacts_contact_user_id_idx": {
+          "name": "user_contacts_contact_user_id_idx",
+          "columns": [
+            {
+              "expression": "contact_user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
