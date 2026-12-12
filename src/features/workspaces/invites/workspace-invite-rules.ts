@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { type WorkspaceMembershipRole, workspaceRoles } from "#/features/workspaces/contracts";
 
 export type WorkspaceRole = WorkspaceMembershipRole;
@@ -78,6 +80,16 @@ export function normalizeInviteEmail(email: string) {
 	return email.trim().toLowerCase();
 }
 
+/**
+ * An email address at a server boundary: normalized first, then bounded, so
+ * surrounding whitespace never counts against the limit.
+ */
+export const inviteEmailInputSchema = z
+	.string()
+	.transform(normalizeInviteEmail)
+	.pipe(z.string().min(1).max(maxInviteEmailLength));
+
 export function isValidInviteEmail(email: string) {
-	return inviteEmailPattern.test(normalizeInviteEmail(email));
+	const normalized = normalizeInviteEmail(email);
+	return normalized.length <= maxInviteEmailLength && inviteEmailPattern.test(normalized);
 }

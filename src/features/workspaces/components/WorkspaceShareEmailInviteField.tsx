@@ -52,16 +52,22 @@ export function WorkspaceShareEmailInviteField({
 	const suggestionsListId = useId();
 	const [isInputFocused, setIsInputFocused] = useState(false);
 	const [areSuggestionsDismissed, setAreSuggestionsDismissed] = useState(false);
-	// -1 means nothing is highlighted, so Enter keeps its usual meaning.
-	const [highlightedIndex, setHighlightedIndex] = useState(-1);
+	// Held by email, not position: the list can refresh underneath (tab focus,
+	// a finished invite), and Enter must add the person who was highlighted or
+	// nobody. Null means nothing is highlighted, so Enter keeps its usual meaning.
+	const [highlightedEmail, setHighlightedEmail] = useState<string | null>(null);
 	const suggestionsQuery = useQuery(getWorkspaceInviteSuggestionsQueryOptions(workspaceId));
 	const allSuggestions = suggestionsQuery.data ?? [];
 	const visibleSuggestions = filterInviteSuggestions(allSuggestions, inputValue, draftEmails);
 	const showSuggestions =
 		isInputFocused && !areSuggestionsDismissed && visibleSuggestions.length > 0;
 	const activeIndex = showSuggestions
-		? Math.min(highlightedIndex, visibleSuggestions.length - 1)
+		? visibleSuggestions.findIndex((suggestion) => suggestion.email === highlightedEmail)
 		: -1;
+
+	function highlightAt(list: readonly WorkspaceInviteSuggestion[], index: number) {
+		setHighlightedEmail(list[index]?.email ?? null);
+	}
 	const hideSuggestionMutation = useMutation({
 		mutationFn: hideInviteSuggestionFn,
 		onMutate: async ({ data }) => {
@@ -85,7 +91,7 @@ export function WorkspaceShareEmailInviteField({
 		onSuccess: async (result) => {
 			setDraftEmails([]);
 			setInputValue("");
-			setHighlightedIndex(-1);
+			setHighlightedEmail(null);
 
 			await Promise.all([
 				queryClient.invalidateQueries({
@@ -174,21 +180,16 @@ export function WorkspaceShareEmailInviteField({
 	function pickSuggestion(suggestion: WorkspaceInviteSuggestion) {
 		addDraftEmail(suggestion.email);
 		setInputValue("");
-		setHighlightedIndex(-1);
+		setHighlightedEmail(null);
 		inputRef.current?.focus();
 	}
 
 	function hideSuggestion(suggestion: WorkspaceInviteSuggestion) {
 		hideSuggestionMutation.mutate({ data: { email: suggestion.email } });
-		// Re-pick the highlight from what remains, as if just typed. Keeping the
-		// old index would land on the next person, and Enter would add them
-		// instead of the address in the field.
-		setHighlightedIndex(
-			getDefaultHighlightIndex(
-				inputValue,
-				visibleSuggestions.filter((entry) => entry.email !== suggestion.email),
-			),
-		);
+		// Re-pick the highlight from what remains, as if just typed, so Enter
+		// can't fall through to the next person instead of the typed address.
+		const remaining = visibleSuggestions.filter((entry) => entry.email !== suggestion.email);
+		highlightAt(remaining, getDefaultHighlightIndex(inputValue, remaining));
 	}
 
 	function commitInputValue({ showErrors = false } = {}) {
@@ -291,12 +292,8 @@ export function WorkspaceShareEmailInviteField({
 								const nextValue = event.target.value;
 								setInputValue(nextValue);
 								setAreSuggestionsDismissed(false);
-								setHighlightedIndex(
-									getDefaultHighlightIndex(
-										nextValue,
-										filterInviteSuggestions(allSuggestions, nextValue, draftEmails),
-									),
-								);
+								const nextVisible = filterInviteSuggestions(allSuggestions, nextValue, draftEmails);
+								highlightAt(nextVisible, getDefaultHighlightIndex(nextValue, nextVisible));
 							}}
 							onFocus={() => setIsInputFocused(true)}
 							onKeyDown={(event) => {
@@ -316,7 +313,7 @@ export function WorkspaceShareEmailInviteField({
 									case "move":
 										event.preventDefault();
 										setAreSuggestionsDismissed(false);
-										setHighlightedIndex(action.index);
+										highlightAt(visibleSuggestions, action.index);
 										return;
 									case "dismiss":
 										// Close the list, not the dialog.
@@ -367,7 +364,7 @@ export function WorkspaceShareEmailInviteField({
 							}}
 							onBlur={() => {
 								setIsInputFocused(false);
-								setHighlightedIndex(-1);
+								setHighlightedEmail(null);
 								commitInputValue();
 							}}
 						/>
@@ -419,7 +416,7 @@ export function WorkspaceShareEmailInviteField({
 							id={`${suggestionsListId}-${index}`}
 							isHighlighted={index === activeIndex}
 							suggestion={suggestion}
-							onHighlight={() => setHighlightedIndex(index)}
+							onHighlight={() => setHighlightedEmail(suggestion.email)}
 							onHide={() => hideSuggestion(suggestion)}
 							onPick={() => pickSuggestion(suggestion)}
 						/>
