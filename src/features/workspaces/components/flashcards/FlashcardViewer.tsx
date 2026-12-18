@@ -49,7 +49,10 @@ import {
 import {
 	createFlashcardStudyQueue,
 	getFlashcardStudyViewState,
+	pinPendingResume,
 	resumeFlashcardStudyQueue,
+	settlePendingResume,
+	type FlashcardResumeState,
 	type FlashcardSessionResume,
 	type FlashcardStudyMode,
 } from "#/features/workspaces/flashcards/flashcard-study-session";
@@ -74,20 +77,6 @@ interface FlashcardSessionState {
 	mode: FlashcardStudyMode;
 	ratingFeedback: FlashcardStudyRating | null;
 	shuffled: boolean;
-}
-
-/** A resume this view is waiting to apply once its own change lands. */
-interface PendingFlashcardResume extends FlashcardSessionResume {
-	/** The local change that set this resume; only that change may settle it. */
-	operation: number;
-	/** The set version the change started from; the resume waits for a newer one. */
-	sinceVersion: string;
-	/**
-	 * The set version whose session this resume applies to. Pinned early to the
-	 * first newer version that fits, then re-pinned to the version the change
-	 * itself produced, in case a collaborator's version landed first.
-	 */
-	appliedAt?: string;
 }
 
 /** The session's queue and position, minus which card to open. */
@@ -137,35 +126,33 @@ export function FlashcardViewer({
 		itemId: item.id,
 		workspaceId: item.workspaceId,
 	});
-	const [resume, setResume] = useState<PendingFlashcardResume | null>(null);
+	const [resumeState, setResumeState] = useState<FlashcardResumeState>({
+		bound: null,
+		pending: null,
+	});
 	const [cardDialog, setCardDialog] = useState<FlashcardCardDialogState | null>(null);
 	const [deleteRequest, setDeleteRequest] = useState<FlashcardDeleteRequest | null>(null);
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState<{ revision: string } | null>(null);
 	const lastOperation = useRef(0);
-	// Pin a resume to the first version of the set it fits, so the session that
-	// mounts for that version picks it up and later versions start fresh.
-	if (
-		resume &&
-		resume.appliedAt === undefined &&
-		data &&
-		isResumeReady(resume, data.cards, item.updatedAt)
-	) {
-		setResume({ ...resume, appliedAt: item.updatedAt });
+	if (data) {
+		const pinned = pinPendingResume(resumeState, { cards: data.cards, version: item.updatedAt });
+		if (pinned !== resumeState) setResumeState(pinned);
 	}
-	const activeResume = resume?.appliedAt === item.updatedAt ? resume : null;
-	const startResume = (next: FlashcardSessionResume) => {
+	const boundResume = resumeState.bound?.version === item.updatedAt ? resumeState.bound : null;
+	const startResume = (resume: FlashcardSessionResume) => {
 		lastOperation.current += 1;
 		const operation = lastOperation.current;
-		setResume({ ...next, operation, sinceVersion: item.updatedAt });
+		setResumeState((current) => ({
+			...current,
+			pending: { operation, resume, sinceVersion: item.updatedAt },
+		}));
 		return operation;
 	};
 	/** `change` is the change's result: its new version, null for no change, undefined on error. */
 	const settleResume = (operation: number, change: FlashcardSetChange | undefined) =>
-		setResume((current) => {
-			if (current?.operation !== operation) return current;
-			if (change) return { ...current, appliedAt: change.item.updatedAt };
-			return current.appliedAt === undefined ? null : current;
-		});
+		setResumeState((current) =>
+			settlePendingResume(current, operation, change ? change.item.updatedAt : null),
+		);
 	const editing = useMemo<FlashcardCardEditing | undefined>(
 		() =>
 			capabilities.canMutateContent
@@ -301,11 +288,12 @@ export function FlashcardViewer({
 				<FlashcardStudySession
 					// A resume bound after this version mounted (its broadcast beat the
 					// response) changes the key, remounting the session onto the resume.
-					key={`${item.id}:${item.updatedAt}${activeResume ? `:${activeResume.operation}` : ""}`}
+					// Starting another change only touches `pending`, so the key holds.
+					key={`${item.id}:${item.updatedAt}${boundResume ? `:${boundResume.operation}` : ""}`}
 					cards={data.cards}
 					editing={editing}
 					itemPath={itemPath}
-					resume={activeResume}
+					resume={boundResume?.resume ?? null}
 					studyState={data.studyState}
 					item={item}
 					viewInstanceId={viewInstanceId}
@@ -314,10 +302,6 @@ export function FlashcardViewer({
 			{dialogs}
 		</>
 	);
-}
-
-function isResumeReady(resume: PendingFlashcardResume, cards: Flashcard[], currentVersion: string) {
-	return currentVersion !== resume.sinceVersion && cards.some((card) => card.id === resume.cardId);
 }
 
 function createInitialSession(input: {

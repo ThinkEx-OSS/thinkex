@@ -4,7 +4,10 @@ import type { Flashcard } from "#/features/workspaces/flashcards/flashcard-conte
 import {
 	createFlashcardStudyQueue,
 	getFlashcardStudyViewState,
+	pinPendingResume,
 	resumeFlashcardStudyQueue,
+	settlePendingResume,
+	type FlashcardResumeState,
 } from "#/features/workspaces/flashcards/flashcard-study-session";
 import type { FlashcardStudyState } from "#/features/workspaces/flashcards/flashcard-study-state";
 
@@ -131,5 +134,60 @@ describe("resuming a study session after a change", () => {
 				studyState,
 			}),
 		).toEqual({ cardIds: [b, c], currentIndex: 0, flipped: false, mode: "all", shuffled: false });
+	});
+});
+
+describe("binding a resume to the change that set it", () => {
+	const resume = {
+		cardId: cards[0]!.id,
+		cardIds: [cards[0]!.id],
+		mode: "all" as const,
+		shuffled: false,
+	};
+	const v0 = "2026-12-18T10:00:00.000Z";
+	const v1 = "2026-12-18T10:00:01.000Z";
+	const v2 = "2026-12-18T10:00:02.000Z";
+	const started = (operation: number, bound: FlashcardResumeState["bound"] = null) => ({
+		bound,
+		pending: { operation, resume, sinceVersion: v0 },
+	});
+
+	it("leaves the bound resume alone while a later change is pending", () => {
+		const bound = { operation: 1, resume, version: v0 };
+		const state = started(2, bound);
+
+		expect(state.bound).toBe(bound);
+		expect(settlePendingResume(state, 2, null)).toEqual({ bound, pending: null });
+	});
+
+	it("pins early, then re-binds to the change's own newer version", () => {
+		const pinned = pinPendingResume(started(1), { cards, version: v1 });
+		expect(pinned.bound).toEqual({ operation: 1, resume, version: v1 });
+		expect(pinPendingResume(pinned, { cards, version: v2 })).toBe(pinned);
+
+		expect(settlePendingResume(pinned, 1, v2)).toEqual({
+			bound: { operation: 1, resume, version: v2 },
+			pending: null,
+		});
+	});
+
+	it("keeps an early pin that is newer than a late response", () => {
+		const pinned = pinPendingResume(started(1), { cards, version: v2 });
+
+		expect(settlePendingResume(pinned, 1, v1).bound?.version).toBe(v2);
+	});
+
+	it("ignores a settle from a change that no longer owns the resume", () => {
+		const state = started(2);
+
+		expect(settlePendingResume(state, 1, null)).toBe(state);
+		expect(settlePendingResume(state, 1, v1)).toBe(state);
+	});
+
+	it("waits for a newer version that contains the card", () => {
+		const state = started(1);
+
+		expect(pinPendingResume(state, { cards, version: v0 })).toBe(state);
+		expect(pinPendingResume(state, { cards: [cards[1]!], version: v1 })).toBe(state);
 	});
 });

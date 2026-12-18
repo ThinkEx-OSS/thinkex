@@ -98,3 +98,68 @@ export function resumeFlashcardStudyQueue(
 		shuffled: resume.shuffled,
 	};
 }
+
+/**
+ * Tracks which resume a viewer's session should open on. A local change's
+ * resume waits as `pending` until its version lands, then becomes `bound` to
+ * that version. Keeping the two apart means starting another change never
+ * disturbs the session currently showing.
+ */
+export interface FlashcardResumeState {
+	/** The resume the session for `version` opens on. */
+	bound: { operation: number; resume: FlashcardSessionResume; version: string } | null;
+	/** The local change in flight. `pinnedVersion` is set once it has been bound early. */
+	pending: {
+		operation: number;
+		pinnedVersion?: string;
+		resume: FlashcardSessionResume;
+		sinceVersion: string;
+	} | null;
+}
+
+/**
+ * Binds the pending resume to the first newer version that has its card,
+ * so it applies even when that version's broadcast beats the change's response.
+ */
+export function pinPendingResume(
+	state: FlashcardResumeState,
+	current: { cards: Flashcard[]; version: string },
+): FlashcardResumeState {
+	const { pending } = state;
+	if (
+		!pending ||
+		pending.pinnedVersion !== undefined ||
+		current.version === pending.sinceVersion ||
+		!current.cards.some((card) => card.id === pending.resume.cardId)
+	) {
+		return state;
+	}
+	return {
+		bound: { operation: pending.operation, resume: pending.resume, version: current.version },
+		pending: { ...pending, pinnedVersion: current.version },
+	};
+}
+
+/**
+ * Settles a change. Only the change that set the pending resume may settle
+ * it. On success it binds to the version the change produced, unless an
+ * early pin already holds a newer one (a collaborator's version that landed
+ * after it). `resultVersion` is null when the change failed or changed nothing.
+ */
+export function settlePendingResume(
+	state: FlashcardResumeState,
+	operation: number,
+	resultVersion: string | null,
+): FlashcardResumeState {
+	const { pending } = state;
+	if (pending?.operation !== operation) return state;
+	if (resultVersion === null) return { ...state, pending: null };
+	const pinned = state.bound?.operation === operation ? state.bound.version : undefined;
+	if (pinned !== undefined && Date.parse(pinned) >= Date.parse(resultVersion)) {
+		return { ...state, pending: null };
+	}
+	return {
+		bound: { operation, resume: pending.resume, version: resultVersion },
+		pending: null,
+	};
+}
