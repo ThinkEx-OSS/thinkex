@@ -112,7 +112,7 @@ export function useRecordFlashcardStudyRating(input: {
 	});
 }
 
-type FlashcardSetChange = Awaited<ReturnType<typeof addFlashcardFn>>;
+type FlashcardSetChange = Awaited<ReturnType<typeof updateFlashcardFn>>;
 
 /**
  * Adds, edits, or deletes one card. The server broadcasts the updated item to every
@@ -120,13 +120,15 @@ type FlashcardSetChange = Awaited<ReturnType<typeof addFlashcardFn>>;
  */
 export function useEditFlashcardSet(input: { itemId: string; workspaceId: string }) {
 	const queryClient = useQueryClient();
-	const applyChange = (change: FlashcardSetChange) =>
+	const applyChange = (change: FlashcardSetChange) => {
+		if (!change) return;
 		applyWorkspacePageDeltaToCache(queryClient, {
 			type: "workspace.items.upserted",
 			workspaceId: input.workspaceId,
 			revision: change.revision,
 			items: [change.item],
 		});
+	};
 	const addCard = useMutation({
 		scope: { id: `flashcard-edit:${input.itemId}` },
 		mutationFn: (card: { back: string; cardId: string; front: string }) =>
@@ -136,7 +138,7 @@ export function useEditFlashcardSet(input: { itemId: string; workspaceId: string
 	});
 	const updateCard = useMutation({
 		scope: { id: `flashcard-edit:${input.itemId}` },
-		mutationFn: (card: { back?: string; cardId: string; front?: string }) =>
+		mutationFn: (card: { back?: string; cardId: string; front?: string; revision: string }) =>
 			updateFlashcardFn({ data: { ...input, ...card } }),
 		onSuccess: applyChange,
 		onError: (error) => toast.error(getErrorMessage(error, "The card could not be saved.")),

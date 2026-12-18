@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type FormEvent, useId } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -35,7 +35,7 @@ export function FlashcardCardDialog({
 	pending: boolean;
 	target: FlashcardCardDialogTarget | null;
 	onClose: () => void;
-	onSubmit: (card: { back: string; front: string }) => void;
+	onSubmit: (card: { back: string; front: string }) => void | Promise<void>;
 }) {
 	const frontId = useId();
 	const backId = useId();
@@ -54,10 +54,23 @@ export function FlashcardCardDialog({
 						className="grid gap-6"
 						onSubmit={(event) => {
 							event.preventDefault();
-							const formData = new FormData(event.currentTarget);
+							const form = event.currentTarget;
+							const formData = new FormData(form);
 							const front = readSide(formData, "front");
 							const back = readSide(formData, "back");
-							if (front && back) onSubmit({ back, front });
+							// `required` accepts whitespace; flag a side that trims to nothing the
+							// same way, on the field itself.
+							for (const [name, value] of [
+								["front", front],
+								["back", back],
+							] as const) {
+								const field = form.elements.namedItem(name);
+								if (field instanceof HTMLTextAreaElement) {
+									field.setCustomValidity(value ? "" : "Write something on this side.");
+								}
+							}
+							if (!form.reportValidity()) return;
+							void onSubmit({ back, front });
 						}}
 					>
 						<DialogHeader>
@@ -81,6 +94,7 @@ export function FlashcardCardDialog({
 									autoFocus
 									maxLength={maxSideLength}
 									disabled={pending}
+									onInput={clearCustomValidity}
 									defaultValue={editing?.front.text}
 									placeholder="Question or term"
 								/>
@@ -95,6 +109,7 @@ export function FlashcardCardDialog({
 									required
 									maxLength={maxSideLength}
 									disabled={pending}
+									onInput={clearCustomValidity}
 									defaultValue={editing?.back.text}
 									placeholder="Answer or definition"
 								/>
@@ -124,6 +139,10 @@ function FormattingNotice({ side }: { side: FlashcardSideDraft | undefined }) {
 			This side has formatting such as bold, lists, or math. It becomes plain text if you change it.
 		</FieldDescription>
 	);
+}
+
+function clearCustomValidity(event: FormEvent<HTMLTextAreaElement>) {
+	event.currentTarget.setCustomValidity("");
 }
 
 function readSide(formData: FormData, name: "back" | "front") {

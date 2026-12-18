@@ -8,7 +8,7 @@ import {
 	Trash2,
 	XCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import {
 	AlertDialog,
@@ -131,6 +131,7 @@ export function StudyToolbar({
 									>
 										<Pencil />
 										{entryActions.editLabel}
+										<UnavailableReason reason={entryActions.editUnavailableReason} />
 									</DropdownMenuItem>
 									<DropdownMenuItem
 										variant="destructive"
@@ -139,6 +140,7 @@ export function StudyToolbar({
 									>
 										<Trash2 />
 										{entryActions.deleteLabel}
+										<UnavailableReason reason={entryActions.deleteUnavailableReason} />
 									</DropdownMenuItem>
 								</DropdownMenuGroup>
 							</>
@@ -182,22 +184,20 @@ export function StudyToolbar({
 							<Plus />
 							{entryActions.addLabel}
 						</WorkspaceToolbarTextButton>
-						<WorkspaceToolbarIconButton
-							aria-label={entryActions.editLabel}
-							title={entryActions.editUnavailableReason ?? entryActions.editLabel}
-							disabled={entryActions.editUnavailableReason !== undefined}
+						<EntryActionIconButton
+							label={entryActions.editLabel}
+							unavailableReason={entryActions.editUnavailableReason}
 							onClick={entryActions.onEdit}
 						>
 							<Pencil />
-						</WorkspaceToolbarIconButton>
-						<WorkspaceToolbarIconButton
-							aria-label={entryActions.deleteLabel}
-							title={entryActions.deleteUnavailableReason ?? entryActions.deleteLabel}
-							disabled={entryActions.deleteUnavailableReason !== undefined}
+						</EntryActionIconButton>
+						<EntryActionIconButton
+							label={entryActions.deleteLabel}
+							unavailableReason={entryActions.deleteUnavailableReason}
 							onClick={entryActions.onDelete}
 						>
 							<Trash2 />
-						</WorkspaceToolbarIconButton>
+						</EntryActionIconButton>
 					</>
 				) : null}
 			</WorkspaceResponsiveToolbar>
@@ -224,6 +224,45 @@ export function StudyToolbar({
 			</AlertDialog>
 		</>
 	);
+}
+
+/**
+ * A disabled button takes no pointer events, so its own `title` never shows.
+ * The reason goes on a wrapper that still receives hover, and into the
+ * button's accessible name for screen readers.
+ */
+function EntryActionIconButton({
+	children,
+	label,
+	unavailableReason,
+	onClick,
+}: {
+	children: ReactNode;
+	label: string;
+	unavailableReason: string | undefined;
+	onClick: () => void;
+}) {
+	const button = (
+		<WorkspaceToolbarIconButton
+			aria-label={unavailableReason ? `${label}: ${unavailableReason}` : label}
+			title={unavailableReason ? undefined : label}
+			disabled={unavailableReason !== undefined}
+			onClick={onClick}
+		>
+			{children}
+		</WorkspaceToolbarIconButton>
+	);
+	if (!unavailableReason) return button;
+	return (
+		<span className="inline-flex" title={unavailableReason}>
+			{button}
+		</span>
+	);
+}
+
+function UnavailableReason({ reason }: { reason: string | undefined }) {
+	if (!reason) return null;
+	return <span className="ml-auto pl-2 text-xs text-muted-foreground">{reason}</span>;
 }
 
 function StudyModeItems({

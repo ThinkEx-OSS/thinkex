@@ -188,14 +188,36 @@ describe("manual flashcard edits", () => {
 		expect(() => addFlashcard(added, card)).toThrow(/already has a card/);
 	});
 
-	it("rewrites only the sides given and keeps the card's ID", () => {
-		const updated = updateFlashcard(set, second!.id, { back: first!.back });
+	it("rewrites only the sides given and keeps the card's ID", async () => {
+		const revision = await createFlashcardRevision(second!);
+		const updated = await updateFlashcard(set, {
+			cardId: second!.id,
+			revision,
+			sides: { back: first!.back },
+		});
 
 		expect(updated.cards[1]).toEqual({ id: second!.id, front: second!.front, back: first!.back });
 		expect(updated.cards[0]).toBe(first);
-		expect(() => updateFlashcard(set, "c_missing1", { back: first!.back })).toThrow(
-			/no longer in this set/,
-		);
+		await expect(
+			updateFlashcard(set, { cardId: "c_missing1", revision, sides: { back: first!.back } }),
+		).rejects.toThrow(/no longer in this set/);
+	});
+
+	it("refuses an edit made from a stale copy of the card", async () => {
+		const opened = await createFlashcardRevision(second!);
+		const changedByOthers = await updateFlashcard(set, {
+			cardId: second!.id,
+			revision: opened,
+			sides: { front: first!.front },
+		});
+
+		await expect(
+			updateFlashcard(changedByOthers, {
+				cardId: second!.id,
+				revision: opened,
+				sides: { back: first!.back },
+			}),
+		).rejects.toThrow(/changed this card after you opened it/);
 	});
 
 	it("deletes a card but never the last one", () => {

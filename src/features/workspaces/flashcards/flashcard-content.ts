@@ -77,8 +77,6 @@ export function createFlashcardSideFromText(text: string): TiptapDocumentJson {
 	);
 }
 
-const plainSideNodeTypes = new Set(["doc", "paragraph", "text", "hardBreak"]);
-
 /**
  * Reads a card side back as the text a person would type for it. `plain` says
  * whether that text round-trips through `createFlashcardSideFromText`; when it
@@ -88,12 +86,9 @@ export function readFlashcardSideAsText(side: TiptapDocumentJson): {
 	plain: boolean;
 	text: string;
 } {
-	let plain = true;
 	const visit = (node: unknown): string => {
 		if (Array.isArray(node)) return node.map(visit).join("");
 		if (!isRecord(node)) return "";
-		if (typeof node.type === "string" && !plainSideNodeTypes.has(node.type)) plain = false;
-		if (Array.isArray(node.marks) && node.marks.length > 0) plain = false;
 		if (node.type === "text") return typeof node.text === "string" ? node.text : "";
 		if (node.type === "hardBreak") return "\n";
 		if (node.type === "inlineMath" || node.type === "blockMath") {
@@ -115,7 +110,21 @@ export function readFlashcardSideAsText(side: TiptapDocumentJson): {
 		return visit(blocks);
 	};
 	const text = visit(side).trim();
-	return { plain, text };
+	// Plain means saving the text unchanged rebuilds this exact side. Checking
+	// the round trip catches every lossy case — marks, lists, math, but also
+	// runs of line breaks that would come back as paragraph breaks.
+	return { plain: rebuildsSide(text, side), text };
+}
+
+function rebuildsSide(text: string, side: TiptapDocumentJson) {
+	try {
+		return (
+			JSON.stringify(createFlashcardSideFromText(text)) ===
+			JSON.stringify(parseStoredEntryRichText(side, "Flashcard"))
+		);
+	} catch {
+		return false;
+	}
 }
 
 export function parseFlashcardSetContent(content: string | null): FlashcardSetContent {

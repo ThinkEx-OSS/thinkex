@@ -101,14 +101,23 @@ export function addFlashcard(content: FlashcardSetContent, card: Flashcard): Fla
 	return { ...content, cards: [...content.cards, card] };
 }
 
-/** Rewrites one or both sides of a card, keeping its ID and study progress. */
-export function updateFlashcard(
+/**
+ * Rewrites one or both sides of a card, keeping its ID and study progress.
+ * `revision` is the card as the editor opened it; if anyone changed the card
+ * since, the edit is refused rather than silently overwriting their work.
+ */
+export async function updateFlashcard(
 	content: FlashcardSetContent,
-	cardId: string,
-	sides: Partial<Pick<Flashcard, "back" | "front">>,
-): FlashcardSetContent {
-	const index = content.cards.findIndex((card) => card.id === cardId);
+	edit: { cardId: string; revision: string; sides: Partial<Pick<Flashcard, "back" | "front">> },
+): Promise<FlashcardSetContent> {
+	const index = content.cards.findIndex((card) => card.id === edit.cardId);
 	if (index < 0) throw new Error("That card is no longer in this set.");
+	if ((await createFlashcardRevision(content.cards[index]!)) !== edit.revision) {
+		throw new Error(
+			"Someone changed this card after you opened it. Reopen it to see their version.",
+		);
+	}
+	const { sides } = edit;
 	const cards = [...content.cards];
 	cards[index] = { ...cards[index]!, ...sides };
 	return { ...content, cards };

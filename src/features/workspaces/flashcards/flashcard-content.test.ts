@@ -84,6 +84,10 @@ describe("flashcard content", () => {
 			},
 		]).cards;
 		expect(readFlashcardSideAsText(card!.front)).toEqual({ plain: false, text: "What is ATP?" });
+		const doubleBreak = createFlashcardSetFromHtml([
+			{ front: "<p>one<br><br>two</p>", back: "<p>x</p>" },
+		]).cards[0]!.front;
+		expect(readFlashcardSideAsText(doubleBreak)).toEqual({ plain: false, text: "one\n\ntwo" });
 		expect(readFlashcardSideAsText(card!.back)).toEqual({
 			plain: false,
 			text: "- Energy\n- Currency",

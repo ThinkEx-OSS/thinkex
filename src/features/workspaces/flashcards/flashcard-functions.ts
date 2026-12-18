@@ -66,10 +66,15 @@ export const addFlashcardFn = createServerFn({ method: "POST" })
 			front: createFlashcardSideFromText(data.front),
 			back: createFlashcardSideFromText(data.back),
 		};
-		return await changeFlashcardSet(data, (content) => addFlashcard(content, card));
+		const change = await changeFlashcardSet(data, (content) => addFlashcard(content, card));
+		if (!change) throw new Error("The card could not be added.");
+		return change;
 	});
 
-/** Rewrites the sides a person changed; an omitted side keeps its formatting. */
+/**
+ * Rewrites the sides a person changed; an omitted side keeps its formatting.
+ * Returns null when the new text matches what the card already holds.
+ */
 export const updateFlashcardFn = createServerFn({ method: "POST" })
 	.validator(
 		flashcardItemInputSchema
@@ -77,6 +82,7 @@ export const updateFlashcardFn = createServerFn({ method: "POST" })
 				back: flashcardSideTextSchema.optional(),
 				cardId: workspaceEntryIdSchema,
 				front: flashcardSideTextSchema.optional(),
+				revision: z.string().min(1).max(64),
 			})
 			.refine((value) => value.front !== undefined || value.back !== undefined, {
 				message: "Provide a new front or back.",
@@ -88,19 +94,23 @@ export const updateFlashcardFn = createServerFn({ method: "POST" })
 			...(data.back === undefined ? {} : { back: createFlashcardSideFromText(data.back) }),
 		};
 		return await changeFlashcardSet(data, (content) =>
-			updateFlashcard(content, data.cardId, sides),
+			updateFlashcard(content, { cardId: data.cardId, revision: data.revision, sides }),
 		);
 	});
 
 export const deleteFlashcardFn = createServerFn({ method: "POST" })
 	.validator(flashcardItemInputSchema.extend({ cardId: workspaceEntryIdSchema }))
-	.handler(async ({ data }) =>
-		changeFlashcardSet(data, (content) => deleteFlashcard(content, data.cardId)),
-	);
+	.handler(async ({ data }) => {
+		const change = await changeFlashcardSet(data, (content) =>
+			deleteFlashcard(content, data.cardId),
+		);
+		if (!change) throw new Error("The card could not be deleted.");
+		return change;
+	});
 
 async function changeFlashcardSet(
 	input: z.infer<typeof flashcardItemInputSchema>,
-	change: (content: FlashcardSetContent) => FlashcardSetContent,
+	change: (content: FlashcardSetContent) => FlashcardSetContent | Promise<FlashcardSetContent>,
 ) {
 	const { env } = await import("cloudflare:workers");
 	const { item, revision } = await updateFlashcardSet(
@@ -110,8 +120,16 @@ async function changeFlashcardSet(
 			itemId: input.itemId,
 			workspaceId: input.workspaceId,
 		},
-		(content) => ({ changed: true, content: change(content), result: null }),
+		async (content) => {
+			const next = await change(content);
+			// An identical result is not a change: publishing it would bump the
+			// workspace revision and restart every open study session for nothing.
+			return {
+				changed: JSON.stringify(next) !== JSON.stringify(content),
+				content: next,
+				result: null,
+			};
+		},
 	);
-	if (!item || revision === null) throw new Error("The flashcard set did not change.");
-	return { item, revision };
+	return item && revision !== null ? { item, revision } : null;
 }
