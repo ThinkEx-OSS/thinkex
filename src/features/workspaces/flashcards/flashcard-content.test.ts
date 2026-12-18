@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	createFlashcardSideFromText,
 	createFlashcardSetFromHtml,
 	parseFlashcardSetContent,
+	readFlashcardSideAsText,
 	serializeFlashcardSetToHtml,
 	stringifyFlashcardSetContent,
 } from "#/features/workspaces/flashcards/flashcard-content";
@@ -38,5 +40,53 @@ describe("flashcard content", () => {
 		expect(() => parseFlashcardSetContent(stringifyFlashcardSetContent(set))).toThrow(
 			"Flashcard content contains invalid rich text.",
 		);
+	});
+
+	it("builds a card side from typed text without reading it as markup", () => {
+		const side = createFlashcardSideFromText("a < b & c\r\nnext line\n\n  second  ");
+
+		expect(side).toMatchObject({
+			type: "doc",
+			content: [
+				{
+					type: "paragraph",
+					content: [
+						{ type: "text", text: "a < b & c" },
+						{ type: "hardBreak" },
+						{ type: "text", text: "next line" },
+					],
+				},
+				{ type: "paragraph", content: [{ type: "text", text: "second" }] },
+			],
+		});
+		expect(
+			parseFlashcardSetContent(
+				stringifyFlashcardSetContent({
+					version: 1,
+					cards: [{ id: "c_abcdefgh", front: side, back: side }],
+				}),
+			).cards[0]?.front,
+		).toEqual(side);
+		expect(() => createFlashcardSideFromText(" \n\n ")).toThrow();
+	});
+
+	it("reads a side back as editable text and flags formatting", () => {
+		const typed = "Line one\nline two\n\nSecond paragraph";
+		expect(readFlashcardSideAsText(createFlashcardSideFromText(typed))).toEqual({
+			plain: true,
+			text: typed,
+		});
+
+		const [card] = createFlashcardSetFromHtml([
+			{
+				front: "<p>What is <strong>ATP</strong>?</p>",
+				back: "<ul><li><p>Energy</p></li><li><p>Currency</p></li></ul>",
+			},
+		]).cards;
+		expect(readFlashcardSideAsText(card!.front)).toEqual({ plain: false, text: "What is ATP?" });
+		expect(readFlashcardSideAsText(card!.back)).toEqual({
+			plain: false,
+			text: "- Energy\n- Currency",
+		});
 	});
 });

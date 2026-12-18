@@ -1,4 +1,13 @@
-import { List, LoaderCircle, RotateCcw, Shuffle, XCircle } from "lucide-react";
+import {
+	List,
+	LoaderCircle,
+	Pencil,
+	Plus,
+	RotateCcw,
+	Shuffle,
+	Trash2,
+	XCircle,
+} from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -40,8 +49,23 @@ export interface StudyToolbarLabels {
 	resetTitle: string;
 }
 
+/** Manual add/edit/delete for the entries of a set, shown to people who can edit it. */
+export interface StudyToolbarEntryActions {
+	addLabel: string;
+	deleteLabel: string;
+	/** Why deleting is unavailable, e.g. the set's last entry; omit when it is available. */
+	deleteUnavailableReason?: string;
+	editLabel: string;
+	/** Why editing is unavailable, e.g. no entry is open; omit when it is available. */
+	editUnavailableReason?: string;
+	onAdd: () => void;
+	onDelete: () => void;
+	onEdit: () => void;
+}
+
 export function StudyToolbar({
 	canReset,
+	entryActions,
 	isResetting,
 	labels,
 	missedCount,
@@ -52,6 +76,7 @@ export function StudyToolbar({
 	onShuffleToggle,
 }: {
 	canReset: boolean;
+	entryActions?: StudyToolbarEntryActions;
 	isResetting: boolean;
 	labels: StudyToolbarLabels;
 	missedCount: number;
@@ -92,6 +117,32 @@ export function StudyToolbar({
 								Reset progress…
 							</DropdownMenuItem>
 						</DropdownMenuGroup>
+						{entryActions ? (
+							<>
+								<DropdownMenuSeparator />
+								<DropdownMenuGroup>
+									<DropdownMenuItem onClick={entryActions.onAdd}>
+										<Plus />
+										{entryActions.addLabel}
+									</DropdownMenuItem>
+									<DropdownMenuItem
+										disabled={entryActions.editUnavailableReason !== undefined}
+										onClick={entryActions.onEdit}
+									>
+										<Pencil />
+										{entryActions.editLabel}
+									</DropdownMenuItem>
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={entryActions.deleteUnavailableReason !== undefined}
+										onClick={entryActions.onDelete}
+									>
+										<Trash2 />
+										{entryActions.deleteLabel}
+									</DropdownMenuItem>
+								</DropdownMenuGroup>
+							</>
+						) : null}
 					</>
 				}
 			>
@@ -125,6 +176,30 @@ export function StudyToolbar({
 				>
 					{isResetting ? <LoaderCircle className="animate-spin" /> : <RotateCcw />}
 				</WorkspaceToolbarIconButton>
+				{entryActions ? (
+					<>
+						<WorkspaceToolbarTextButton onClick={entryActions.onAdd}>
+							<Plus />
+							{entryActions.addLabel}
+						</WorkspaceToolbarTextButton>
+						<WorkspaceToolbarIconButton
+							aria-label={entryActions.editLabel}
+							title={entryActions.editUnavailableReason ?? entryActions.editLabel}
+							disabled={entryActions.editUnavailableReason !== undefined}
+							onClick={entryActions.onEdit}
+						>
+							<Pencil />
+						</WorkspaceToolbarIconButton>
+						<WorkspaceToolbarIconButton
+							aria-label={entryActions.deleteLabel}
+							title={entryActions.deleteUnavailableReason ?? entryActions.deleteLabel}
+							disabled={entryActions.deleteUnavailableReason !== undefined}
+							onClick={entryActions.onDelete}
+						>
+							<Trash2 />
+						</WorkspaceToolbarIconButton>
+					</>
+				) : null}
 			</WorkspaceResponsiveToolbar>
 			<AlertDialog open={isConfirmingReset} onOpenChange={setIsConfirmingReset}>
 				<AlertDialogContent>

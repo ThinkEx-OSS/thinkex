@@ -6,7 +6,10 @@ import {
 	type Flashcard,
 } from "#/features/workspaces/flashcards/flashcard-content";
 import {
+	addFlashcard,
 	applyFlashcardEdits,
+	deleteFlashcard,
+	updateFlashcard,
 	flashcardEditSchema,
 } from "#/features/workspaces/flashcards/flashcard-edits";
 
@@ -169,3 +172,37 @@ async function createTargets(...cards: Flashcard[]) {
 	);
 	return { refs, targets };
 }
+
+describe("manual flashcard edits", () => {
+	const set = createFlashcardSetFromHtml([
+		{ front: "<p>A</p>", back: "<p>1</p>" },
+		{ front: "<p>B</p>", back: "<p>2</p>" },
+	]);
+	const [first, second] = set.cards;
+
+	it("appends a card and rejects a duplicate ID", () => {
+		const card = { id: "c_newcard1", front: first!.front, back: first!.back };
+		const added = addFlashcard(set, card);
+
+		expect(added.cards.map((entry) => entry.id)).toEqual([first!.id, second!.id, card.id]);
+		expect(() => addFlashcard(added, card)).toThrow(/already has a card/);
+	});
+
+	it("rewrites only the sides given and keeps the card's ID", () => {
+		const updated = updateFlashcard(set, second!.id, { back: first!.back });
+
+		expect(updated.cards[1]).toEqual({ id: second!.id, front: second!.front, back: first!.back });
+		expect(updated.cards[0]).toBe(first);
+		expect(() => updateFlashcard(set, "c_missing1", { back: first!.back })).toThrow(
+			/no longer in this set/,
+		);
+	});
+
+	it("deletes a card but never the last one", () => {
+		const deleted = deleteFlashcard(set, first!.id);
+
+		expect(deleted.cards.map((card) => card.id)).toEqual([second!.id]);
+		expect(() => deleteFlashcard(deleted, first!.id)).toThrow(/no longer in this set/);
+		expect(() => deleteFlashcard(deleted, second!.id)).toThrow(/at least one card/);
+	});
+});

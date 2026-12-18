@@ -93,6 +93,37 @@ export async function applyFlashcardEdits(
 	};
 }
 
+/** Appends a card someone wrote by hand. */
+export function addFlashcard(content: FlashcardSetContent, card: Flashcard): FlashcardSetContent {
+	if (content.cards.some((existing) => existing.id === card.id)) {
+		throw new Error("This set already has a card with that ID.");
+	}
+	return { ...content, cards: [...content.cards, card] };
+}
+
+/** Rewrites one or both sides of a card, keeping its ID and study progress. */
+export function updateFlashcard(
+	content: FlashcardSetContent,
+	cardId: string,
+	sides: Partial<Pick<Flashcard, "back" | "front">>,
+): FlashcardSetContent {
+	const index = content.cards.findIndex((card) => card.id === cardId);
+	if (index < 0) throw new Error("That card is no longer in this set.");
+	const cards = [...content.cards];
+	cards[index] = { ...cards[index]!, ...sides };
+	return { ...content, cards };
+}
+
+/** Removes one card. A set always keeps at least one. */
+export function deleteFlashcard(content: FlashcardSetContent, cardId: string): FlashcardSetContent {
+	const cards = content.cards.filter((card) => card.id !== cardId);
+	if (cards.length === content.cards.length) {
+		throw new Error("That card is no longer in this set.");
+	}
+	if (cards.length === 0) throw new Error("A flashcard set needs at least one card.");
+	return { ...content, cards };
+}
+
 function createCardFromEdit(edit: FlashcardEdit): Flashcard {
 	if (edit.op !== "insert_before" && edit.op !== "insert_after") {
 		throw new Error("Unsupported flashcard edit.");

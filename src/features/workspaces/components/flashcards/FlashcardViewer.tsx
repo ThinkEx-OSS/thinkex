@@ -3,6 +3,16 @@ import { Check, X } from "lucide-react";
 import { domAnimation, LazyMotion, m, MotionConfig } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "#/components/ui/alert-dialog";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/skeleton";
 import { sendComposerPrompt } from "#/features/workspaces/composer/workspace-composer-actions";
@@ -18,9 +28,15 @@ import {
 } from "#/features/workspaces/components/study/StudySessionControls";
 import { StudyToolbar } from "#/features/workspaces/components/study/StudyToolbar";
 import { useWorkspaceItemToolbar } from "#/features/workspaces/components/WorkspaceItemToolbarSlot";
+import {
+	FlashcardCardDialog,
+	type FlashcardCardDialogTarget,
+} from "#/features/workspaces/components/flashcards/FlashcardCardDialog";
+import { useWorkspaceMutationAccess } from "#/features/workspaces/components/workspace-mutation-access";
 import type { TiptapDocumentJson } from "#/features/workspaces/documents/tiptap-document";
 import {
 	flashcardViewerQueryOptions,
+	useEditFlashcardSet,
 	useRecordFlashcardStudyRating,
 	useResetFlashcardStudyProgress,
 } from "#/features/workspaces/flashcards/flashcard-queries";
@@ -34,8 +50,12 @@ import {
 	getFlashcardStudyViewState,
 	type FlashcardStudyMode,
 } from "#/features/workspaces/flashcards/flashcard-study-session";
-import type { Flashcard } from "#/features/workspaces/flashcards/flashcard-content";
+import {
+	readFlashcardSideAsText,
+	type Flashcard,
+} from "#/features/workspaces/flashcards/flashcard-content";
 import type { WorkspaceItem } from "#/features/workspaces/contracts";
+import { createWorkspaceEntryId } from "#/features/workspaces/locations/workspace-location";
 import { useWorkspaceRevealRequest } from "#/features/workspaces/locations/workspace-location-context";
 import { useWorkspaceUiStore } from "#/features/workspaces/state/workspace-ui-store";
 import { isRecord } from "#/lib/record";
@@ -50,6 +70,42 @@ interface FlashcardSessionState {
 	mode: FlashcardStudyMode;
 	ratingFeedback: FlashcardStudyRating | null;
 	shuffled: boolean;
+}
+
+/**
+ * Where a study session picks up after this view changes the set itself. A
+ * changed set remounts the session, which otherwise starts over at card 1.
+ */
+interface FlashcardSessionResume {
+	cardId: string;
+	flipped?: boolean;
+	mode: FlashcardStudyMode;
+	shuffled: boolean;
+	/** The set version the change started from; the resume waits for a newer one. */
+	sinceVersion: string;
+	/** The set version whose session this resume applies to. */
+	appliedAt?: string;
+}
+
+type FlashcardSessionPosition = Pick<FlashcardSessionResume, "flipped" | "mode" | "shuffled">;
+
+interface FlashcardCardEditing {
+	onAdd: (position: FlashcardSessionPosition) => void;
+	onDelete: (request: FlashcardDeleteRequest) => void;
+	onEdit: (request: { card: Flashcard; cardNumber: number } & FlashcardSessionPosition) => void;
+}
+
+interface FlashcardCardDialogState {
+	/** The card being edited, with the text its sides opened with. */
+	editing?: { back: string; cardId: string; front: string };
+	position: FlashcardSessionPosition;
+	target: FlashcardCardDialogTarget;
+}
+
+interface FlashcardDeleteRequest {
+	cardId: string;
+	cardNumber: number;
+	resume: Omit<FlashcardSessionResume, "sinceVersion"> | null;
 }
 
 export function FlashcardViewer({
@@ -67,48 +123,184 @@ export function FlashcardViewer({
 		workspaceId: item.workspaceId,
 	};
 	const { data, error, isPending } = useQuery(flashcardViewerQueryOptions(queryInput));
-
-	if (isPending) return <FlashcardViewerSkeleton />;
-	if (error || !data) {
-		return (
-			<div className="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
-				Could not load these flashcards.
-			</div>
-		);
+	const { capabilities } = useWorkspaceMutationAccess();
+	const { addCard, deleteCard, updateCard } = useEditFlashcardSet({
+		itemId: item.id,
+		workspaceId: item.workspaceId,
+	});
+	const [resume, setResume] = useState<FlashcardSessionResume | null>(null);
+	const [cardDialog, setCardDialog] = useState<FlashcardCardDialogState | null>(null);
+	const [deleteRequest, setDeleteRequest] = useState<FlashcardDeleteRequest | null>(null);
+	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+	// Pin a resume to the first version of the set it fits, so the session that
+	// mounts for that version picks it up and later versions start fresh.
+	if (
+		resume &&
+		resume.appliedAt === undefined &&
+		data &&
+		isResumeReady(resume, data.cards, item.updatedAt)
+	) {
+		setResume({ ...resume, appliedAt: item.updatedAt });
 	}
-	return (
-		<FlashcardStudySession
-			key={`${item.id}:${item.updatedAt}`}
-			cards={data.cards}
-			itemPath={itemPath}
-			studyState={data.studyState}
-			item={item}
-			viewInstanceId={viewInstanceId}
-		/>
+	const activeResume = resume?.appliedAt === item.updatedAt ? resume : null;
+	const editing = useMemo<FlashcardCardEditing | undefined>(
+		() =>
+			capabilities.canMutateContent
+				? {
+						onAdd: (position) => setCardDialog({ position, target: { kind: "add" } }),
+						onEdit: ({ card, cardNumber, ...position }) => {
+							const front = readFlashcardSideAsText(card.front);
+							const back = readFlashcardSideAsText(card.back);
+							setCardDialog({
+								editing: { back: back.text, cardId: card.id, front: front.text },
+								position,
+								target: { back, cardNumber, front, kind: "edit" },
+							});
+						},
+						onDelete: (request) => {
+							setDeleteRequest(request);
+							setIsConfirmingDelete(true);
+						},
+					}
+				: undefined,
+		[capabilities.canMutateContent],
 	);
+
+	const dialogs = editing ? (
+		<>
+			<FlashcardCardDialog
+				pending={addCard.isPending || updateCard.isPending}
+				target={cardDialog?.target ?? null}
+				onClose={() => setCardDialog(null)}
+				onSubmit={({ back, front }) => {
+					if (!cardDialog) return;
+					const { editing: original, position } = cardDialog;
+					const callbacks = {
+						onSuccess: () => setCardDialog(null),
+						onError: () => setResume(null),
+					};
+					if (!original) {
+						const cardId = createWorkspaceEntryId("c");
+						setResume({ ...position, cardId, mode: "all", sinceVersion: item.updatedAt });
+						addCard.mutate({ back, cardId, front }, callbacks);
+						return;
+					}
+					const changes = {
+						...(front === original.front ? {} : { front }),
+						...(back === original.back ? {} : { back }),
+					};
+					if (changes.front === undefined && changes.back === undefined) {
+						setCardDialog(null);
+						return;
+					}
+					setResume({ ...position, cardId: original.cardId, sinceVersion: item.updatedAt });
+					updateCard.mutate({ ...changes, cardId: original.cardId }, callbacks);
+				}}
+			/>
+			<AlertDialog open={isConfirmingDelete} onOpenChange={setIsConfirmingDelete}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete card {deleteRequest?.cardNumber}?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This removes the card from the set for everyone who studies it.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Keep card</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							onClick={() => {
+								setIsConfirmingDelete(false);
+								if (!deleteRequest) return;
+								setResume(
+									deleteRequest.resume && {
+										...deleteRequest.resume,
+										sinceVersion: item.updatedAt,
+									},
+								);
+								deleteCard.mutate(deleteRequest.cardId, { onError: () => setResume(null) });
+							}}
+						>
+							Delete card
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
+	) : null;
+
+	return (
+		<>
+			{isPending ? (
+				<FlashcardViewerSkeleton />
+			) : error || !data ? (
+				<div className="flex h-full items-center justify-center p-6 text-center text-muted-foreground">
+					Could not load these flashcards.
+				</div>
+			) : (
+				<FlashcardStudySession
+					key={`${item.id}:${item.updatedAt}`}
+					cards={data.cards}
+					editing={editing}
+					itemPath={itemPath}
+					resume={activeResume}
+					studyState={data.studyState}
+					item={item}
+					viewInstanceId={viewInstanceId}
+				/>
+			)}
+			{dialogs}
+		</>
+	);
+}
+
+function isResumeReady(resume: FlashcardSessionResume, cards: Flashcard[], currentVersion: string) {
+	return currentVersion !== resume.sinceVersion && cards.some((card) => card.id === resume.cardId);
+}
+
+function createInitialSession(input: {
+	cards: Flashcard[];
+	resume: FlashcardSessionResume | null;
+	studyState: FlashcardStudyState;
+}): FlashcardSessionState {
+	const { cards, resume, studyState } = input;
+	const shuffled = resume?.shuffled ?? false;
+	let mode = resume?.mode ?? "all";
+	let cardIds = createFlashcardStudyQueue({ cards, mode, shuffled, studyState });
+	if (resume && mode !== "all" && !cardIds.includes(resume.cardId)) {
+		mode = "all";
+		cardIds = createFlashcardStudyQueue({ cards, mode, shuffled, studyState });
+	}
+	return {
+		cardIds,
+		currentIndex: resume ? Math.max(0, cardIds.indexOf(resume.cardId)) : 0,
+		flipped: resume?.flipped ?? false,
+		mode,
+		ratingFeedback: null,
+		shuffled,
+	};
 }
 
 function FlashcardStudySession({
 	cards,
+	editing,
 	itemPath,
+	resume,
 	studyState,
 	item,
 	viewInstanceId,
 }: {
 	cards: Flashcard[];
+	editing: FlashcardCardEditing | undefined;
 	itemPath: string;
+	resume: FlashcardSessionResume | null;
 	studyState: FlashcardStudyState;
 	item: WorkspaceItem;
 	viewInstanceId: string;
 }) {
-	const [session, setSession] = useState<FlashcardSessionState>(() => ({
-		cardIds: createFlashcardStudyQueue({ cards, mode: "all", shuffled: false, studyState }),
-		currentIndex: 0,
-		flipped: false,
-		mode: "all",
-		ratingFeedback: null,
-		shuffled: false,
-	}));
+	const [session, setSession] = useState<FlashcardSessionState>(() =>
+		createInitialSession({ cards, resume, studyState }),
+	);
 	const { cardIds: studyCardIds, currentIndex, flipped, mode, ratingFeedback, shuffled } = session;
 	const settling = ratingFeedback !== null;
 	const cardsById = useMemo(() => new Map(cards.map((card) => [card.id, card])), [cards]);
@@ -183,10 +375,60 @@ function FlashcardStudySession({
 		startSession("all", false);
 		resetProgress();
 	}, [resetProgress, startSession]);
+	const currentCardId = currentCard?.id;
+	const neighborCardId = (studyCards[currentIndex + 1] ?? studyCards[currentIndex - 1])?.id;
+	const entryActions = useMemo(
+		() =>
+			editing
+				? {
+						addLabel: "Add card",
+						deleteLabel: "Delete card",
+						deleteUnavailableReason:
+							cards.length <= 1
+								? "A set needs at least one card"
+								: currentCardId === undefined
+									? "Open a card to delete it"
+									: undefined,
+						editLabel: "Edit card",
+						editUnavailableReason: currentCard === undefined ? "Open a card to edit it" : undefined,
+						onAdd: () => editing.onAdd({ mode, shuffled }),
+						onEdit: () => {
+							if (currentCard === undefined) return;
+							editing.onEdit({
+								card: currentCard,
+								cardNumber: sourceCardNumber,
+								flipped,
+								mode,
+								shuffled,
+							});
+						},
+						onDelete: () => {
+							if (currentCardId === undefined) return;
+							editing.onDelete({
+								cardId: currentCardId,
+								cardNumber: sourceCardNumber,
+								resume: neighborCardId ? { cardId: neighborCardId, mode, shuffled } : null,
+							});
+						},
+					}
+				: undefined,
+		[
+			cards.length,
+			currentCard,
+			currentCardId,
+			editing,
+			flipped,
+			mode,
+			neighborCardId,
+			shuffled,
+			sourceCardNumber,
+		],
+	);
 	const toolbar = useMemo(
 		() => (
 			<StudyToolbar
 				canReset={studyProgress.reviewedCount > 0}
+				entryActions={entryActions}
 				isResetting={isResetting}
 				labels={{
 					allLabel: "All cards",
@@ -206,6 +448,7 @@ function FlashcardStudySession({
 		),
 		[
 			changeMode,
+			entryActions,
 			isResetting,
 			mode,
 			resetStudyProgress,

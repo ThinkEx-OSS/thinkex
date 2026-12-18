@@ -90,10 +90,12 @@ export async function editWorkspaceItemOperation(
 		};
 		const result =
 			input.type === "flashcard"
-				? await updateFlashcardSet(env, persistenceInput, async (content) => {
-						const applied = await applyFlashcardEdits(content, input.edits, targets);
-						return { changed: applied.applied > 0, content: applied.content, result: applied };
-					})
+				? (
+						await updateFlashcardSet(env, persistenceInput, async (content) => {
+							const applied = await applyFlashcardEdits(content, input.edits, targets);
+							return { changed: applied.applied > 0, content: applied.content, result: applied };
+						})
+					).result
 				: await updateQuizSet(env, persistenceInput, async (content) => {
 						const applied = await applyQuizEdits(content, input.edits, targets);
 						return { changed: applied.applied > 0, content: applied.content, result: applied };
