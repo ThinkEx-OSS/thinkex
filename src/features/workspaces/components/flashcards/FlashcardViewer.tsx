@@ -139,12 +139,12 @@ export function FlashcardViewer({
 		if (pinned !== resumeState) setResumeState(pinned);
 	}
 	const boundResume = resumeState.bound?.version === item.updatedAt ? resumeState.bound : null;
-	const startResume = (resume: FlashcardSessionResume) => {
+	const startResume = (resume: FlashcardSessionResume, removedCardId?: string) => {
 		lastOperation.current += 1;
 		const operation = lastOperation.current;
 		setResumeState((current) => ({
 			...current,
-			pending: { operation, resume, sinceVersion: item.updatedAt },
+			pending: { operation, removedCardId, resume, sinceVersion: item.updatedAt },
 		}));
 		return operation;
 	};
@@ -208,7 +208,12 @@ export function FlashcardViewer({
 							{
 								onSuccess: (change) => {
 									setCardDialog(null);
-									settleResume(operation, change);
+									// No change means an earlier try already added the card. If
+									// this view has not seen it yet, the set is being refetched:
+									// the resume stays pending until that version arrives.
+									if (change || data?.cards.some((card) => card.id === addCardId)) {
+										settleResume(operation, change);
+									}
 								},
 								onError: () => settleResume(operation, undefined),
 							},
@@ -258,7 +263,7 @@ export function FlashcardViewer({
 								const confirmed = isConfirmingDelete;
 								setIsConfirmingDelete(null);
 								if (!deleteRequest || !confirmed) return;
-								const operation = startResume(deleteRequest.resume);
+								const operation = startResume(deleteRequest.resume, deleteRequest.cardId);
 								deleteCard.mutate(
 									{ cardId: deleteRequest.cardId, revision: confirmed.revision },
 									{

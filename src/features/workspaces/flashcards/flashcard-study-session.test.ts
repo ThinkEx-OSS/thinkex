@@ -163,12 +163,30 @@ describe("binding a resume to the change that set it", () => {
 	it("pins early, then re-binds to the change's own newer version", () => {
 		const pinned = pinPendingResume(started(1), { cards, version: v1 });
 		expect(pinned.bound).toEqual({ operation: 1, resume, version: v1 });
-		expect(pinPendingResume(pinned, { cards, version: v2 })).toBe(pinned);
+		expect(pinPendingResume(pinned, { cards, version: v1 })).toBe(pinned);
 
 		expect(settlePendingResume(pinned, 1, v2)).toEqual({
 			bound: { operation: 1, resume, version: v2 },
 			pending: null,
 		});
+	});
+
+	it("follows on to the change's own version when a collaborator's landed first", () => {
+		const collaborators = pinPendingResume(started(1), { cards, version: v1 });
+		const own = pinPendingResume(collaborators, { cards, version: v2 });
+
+		expect(own.bound).toEqual({ operation: 1, resume, version: v2 });
+		expect(settlePendingResume(own, 1, v2).bound?.version).toBe(v2);
+	});
+
+	it("does not pin a deletion to a version that still has the deleted card", () => {
+		const deleting = {
+			bound: null,
+			pending: { operation: 1, removedCardId: cards[1]!.id, resume, sinceVersion: v0 },
+		};
+
+		expect(pinPendingResume(deleting, { cards, version: v1 })).toBe(deleting);
+		expect(pinPendingResume(deleting, { cards: [cards[0]!], version: v2 }).bound?.version).toBe(v2);
 	});
 
 	it("keeps an early pin that is newer than a late response", () => {

@@ -108,18 +108,22 @@ export function resumeFlashcardStudyQueue(
 export interface FlashcardResumeState {
 	/** The resume the session for `version` opens on. */
 	bound: { operation: number; resume: FlashcardSessionResume; version: string } | null;
-	/** The local change in flight. `pinnedVersion` is set once it has been bound early. */
+	/** The local change in flight. `pinnedVersion` is the version it was last bound to early. */
 	pending: {
 		operation: number;
 		pinnedVersion?: string;
+		/** A deletion's card: a version still holding it is not the deletion's. */
+		removedCardId?: string;
 		resume: FlashcardSessionResume;
 		sinceVersion: string;
 	} | null;
 }
 
 /**
- * Binds the pending resume to the first newer version that has its card,
- * so it applies even when that version's broadcast beats the change's response.
+ * Binds the pending resume to each newer version that has the change's
+ * effect, so it applies even when that version's broadcast beats the change's
+ * response, and follows on to the change's own version if a collaborator's
+ * landed first.
  */
 export function pinPendingResume(
 	state: FlashcardResumeState,
@@ -128,9 +132,10 @@ export function pinPendingResume(
 	const { pending } = state;
 	if (
 		!pending ||
-		pending.pinnedVersion !== undefined ||
 		current.version === pending.sinceVersion ||
-		!current.cards.some((card) => card.id === pending.resume.cardId)
+		current.version === pending.pinnedVersion ||
+		!current.cards.some((card) => card.id === pending.resume.cardId) ||
+		current.cards.some((card) => card.id === pending.removedCardId)
 	) {
 		return state;
 	}

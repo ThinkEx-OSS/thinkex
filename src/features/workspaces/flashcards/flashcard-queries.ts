@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { getErrorMessage } from "#/lib/error-message";
 
+import { workspacePageQueryKey } from "#/features/workspaces/cache-keys";
 import { applyWorkspacePageDeltaToCache } from "#/features/workspaces/cache-page";
 import {
 	addFlashcardFn,
@@ -134,7 +135,16 @@ export function useEditFlashcardSet(input: { itemId: string; workspaceId: string
 		scope: { id: `flashcard-edit:${input.itemId}` },
 		mutationFn: (card: { back: string; cardId: string; front: string }) =>
 			addFlashcardFn({ data: { ...input, ...card } }),
-		onSuccess: applyChange,
+		onSuccess: (change) => {
+			applyChange(change);
+			// No change means an earlier try already added the card. Its broadcast
+			// may have been missed, so fetch the set rather than trust this view.
+			if (!change) {
+				void queryClient.invalidateQueries({
+					queryKey: workspacePageQueryKey(input.workspaceId),
+				});
+			}
+		},
 		onError: (error) => toast.error(getErrorMessage(error, "The card could not be added.")),
 	});
 	const updateCard = useMutation({
