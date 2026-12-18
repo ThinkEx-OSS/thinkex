@@ -180,12 +180,13 @@ describe("manual flashcard edits", () => {
 	]);
 	const [first, second] = set.cards;
 
-	it("appends a card and rejects a duplicate ID", () => {
+	it("appends a card, and treats resending the same card as already done", () => {
 		const card = { id: "c_newcard1", front: first!.front, back: first!.back };
 		const added = addFlashcard(set, card);
 
 		expect(added.cards.map((entry) => entry.id)).toEqual([first!.id, second!.id, card.id]);
-		expect(() => addFlashcard(added, card)).toThrow(/already has a card/);
+		expect(addFlashcard(added, { ...card })).toBe(added);
+		expect(() => addFlashcard(added, { ...card, back: second!.back })).toThrow(/already added/);
 	});
 
 	it("rewrites only the sides given and keeps the card's ID", async () => {
@@ -203,28 +204,39 @@ describe("manual flashcard edits", () => {
 		).rejects.toThrow(/no longer in this set/);
 	});
 
-	it("refuses an edit made from a stale copy of the card", async () => {
-		const opened = await createFlashcardRevision(second!);
+	it("refuses an edit or delete made from a stale copy of the card", async () => {
+		const seen = await createFlashcardRevision(second!);
 		const changedByOthers = await updateFlashcard(set, {
 			cardId: second!.id,
-			revision: opened,
+			revision: seen,
 			sides: { front: first!.front },
 		});
 
 		await expect(
 			updateFlashcard(changedByOthers, {
 				cardId: second!.id,
-				revision: opened,
+				revision: seen,
 				sides: { back: first!.back },
 			}),
-		).rejects.toThrow(/changed this card after you opened it/);
+		).rejects.toThrow(/changed this card in the meantime/);
+		await expect(
+			deleteFlashcard(changedByOthers, { cardId: second!.id, revision: seen }),
+		).rejects.toThrow(/changed this card in the meantime/);
 	});
 
-	it("deletes a card but never the last one", () => {
-		const deleted = deleteFlashcard(set, first!.id);
+	it("deletes a card but never the last one", async () => {
+		const deleted = await deleteFlashcard(set, {
+			cardId: first!.id,
+			revision: await createFlashcardRevision(first!),
+		});
+		const secondRevision = await createFlashcardRevision(second!);
 
 		expect(deleted.cards.map((card) => card.id)).toEqual([second!.id]);
-		expect(() => deleteFlashcard(deleted, first!.id)).toThrow(/no longer in this set/);
-		expect(() => deleteFlashcard(deleted, second!.id)).toThrow(/at least one card/);
+		await expect(
+			deleteFlashcard(deleted, { cardId: first!.id, revision: secondRevision }),
+		).rejects.toThrow(/no longer in this set/);
+		await expect(
+			deleteFlashcard(deleted, { cardId: second!.id, revision: secondRevision }),
+		).rejects.toThrow(/at least one card/);
 	});
 });

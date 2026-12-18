@@ -54,7 +54,10 @@ export function parseFlashcardSideHtml(html: string) {
  * markup, so `<` and `&` read back exactly as typed.
  */
 export function createFlashcardSideFromText(text: string): TiptapDocumentJson {
+	// Strip what normalization would drop anyway (NUL) before deciding the side
+	// is empty, so it can never be stored as an empty paragraph.
 	const paragraphs = text
+		.replaceAll("\u0000", "")
 		.replaceAll("\r\n", "\n")
 		.split(/\n\s*\n/)
 		.map((paragraph) => paragraph.trim())

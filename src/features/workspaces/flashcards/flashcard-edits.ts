@@ -93,44 +93,58 @@ export async function applyFlashcardEdits(
 	};
 }
 
-/** Appends a card someone wrote by hand. */
+/**
+ * Appends a card someone wrote by hand. The caller's card ID doubles as the
+ * request's identity: resending the same card (a retry after a lost response)
+ * leaves the set as it is instead of adding a second copy.
+ */
 export function addFlashcard(content: FlashcardSetContent, card: Flashcard): FlashcardSetContent {
-	if (content.cards.some((existing) => existing.id === card.id)) {
-		throw new Error("This set already has a card with that ID.");
+	const existing = content.cards.find((entry) => entry.id === card.id);
+	if (existing) {
+		if (JSON.stringify(existing) === JSON.stringify(card)) return content;
+		throw new Error("This card was already added. Close the dialog to see it.");
 	}
 	return { ...content, cards: [...content.cards, card] };
 }
 
 /**
  * Rewrites one or both sides of a card, keeping its ID and study progress.
- * `revision` is the card as the editor opened it; if anyone changed the card
+ * `revision` is the card as the editor saw it; if anyone changed the card
  * since, the edit is refused rather than silently overwriting their work.
  */
 export async function updateFlashcard(
 	content: FlashcardSetContent,
 	edit: { cardId: string; revision: string; sides: Partial<Pick<Flashcard, "back" | "front">> },
 ): Promise<FlashcardSetContent> {
-	const index = content.cards.findIndex((card) => card.id === edit.cardId);
-	if (index < 0) throw new Error("That card is no longer in this set.");
-	if ((await createFlashcardRevision(content.cards[index]!)) !== edit.revision) {
-		throw new Error(
-			"Someone changed this card after you opened it. Reopen it to see their version.",
-		);
-	}
-	const { sides } = edit;
+	const index = await findUnchangedCard(content, edit);
 	const cards = [...content.cards];
-	cards[index] = { ...cards[index]!, ...sides };
+	cards[index] = { ...cards[index]!, ...edit.sides };
 	return { ...content, cards };
 }
 
-/** Removes one card. A set always keeps at least one. */
-export function deleteFlashcard(content: FlashcardSetContent, cardId: string): FlashcardSetContent {
-	const cards = content.cards.filter((card) => card.id !== cardId);
-	if (cards.length === content.cards.length) {
-		throw new Error("That card is no longer in this set.");
+/**
+ * Removes one card, as the editor saw it when confirming (`revision`). A set
+ * always keeps at least one card.
+ */
+export async function deleteFlashcard(
+	content: FlashcardSetContent,
+	edit: { cardId: string; revision: string },
+): Promise<FlashcardSetContent> {
+	const index = await findUnchangedCard(content, edit);
+	if (content.cards.length === 1) throw new Error("A flashcard set needs at least one card.");
+	return { ...content, cards: content.cards.filter((_, cardIndex) => cardIndex !== index) };
+}
+
+async function findUnchangedCard(
+	content: FlashcardSetContent,
+	edit: { cardId: string; revision: string },
+) {
+	const index = content.cards.findIndex((card) => card.id === edit.cardId);
+	if (index < 0) throw new Error("That card is no longer in this set.");
+	if ((await createFlashcardRevision(content.cards[index]!)) !== edit.revision) {
+		throw new Error("Someone changed this card in the meantime. Take another look and try again.");
 	}
-	if (cards.length === 0) throw new Error("A flashcard set needs at least one card.");
-	return { ...content, cards };
+	return index;
 }
 
 function createCardFromEdit(edit: FlashcardEdit): Flashcard {

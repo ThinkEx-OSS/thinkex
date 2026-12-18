@@ -14,6 +14,8 @@ import { Spinner } from "#/components/ui/spinner";
 import { Textarea } from "#/components/ui/textarea";
 
 const maxSideLength = 4_000;
+// The fields grow with their text; capping them keeps the footer on screen.
+const sideFieldClassName = "max-h-[30dvh] overflow-y-auto";
 
 /** One side as the dialog shows it; `plain` is false when it carries formatting. */
 export interface FlashcardSideDraft {
@@ -49,7 +51,7 @@ export function FlashcardCardDialog({
 			}}
 		>
 			{target ? (
-				<DialogContent>
+				<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
 					<form
 						className="grid gap-6"
 						onSubmit={(event) => {
@@ -93,6 +95,7 @@ export function FlashcardCardDialog({
 									required
 									autoFocus
 									maxLength={maxSideLength}
+									className={sideFieldClassName}
 									disabled={pending}
 									onInput={clearCustomValidity}
 									defaultValue={editing?.front.text}
@@ -108,6 +111,7 @@ export function FlashcardCardDialog({
 									rows={4}
 									required
 									maxLength={maxSideLength}
+									className={sideFieldClassName}
 									disabled={pending}
 									onInput={clearCustomValidity}
 									defaultValue={editing?.back.text}

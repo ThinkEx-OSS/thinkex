@@ -27,6 +27,8 @@ const flashcardItemInputSchema = z.object({
 });
 
 const flashcardSideTextSchema = z.string().trim().min(1).max(4_000);
+/** A card as the editor saw it, from `createFlashcardRevision`. */
+const revisionSchema = z.string().min(1).max(64);
 
 export const getFlashcardViewerFn = createServerFn({ method: "GET" })
 	.validator(flashcardItemInputSchema)
@@ -51,7 +53,10 @@ export const resetFlashcardStudyProgressFn = createServerFn({ method: "POST" })
 		resetFlashcardStudyProgress({ ...data, userId: await getCurrentUserId() }),
 	);
 
-/** Adds a card a person wrote to the end of the set. The client mints its ID so it can open the new card. */
+/**
+ * Adds a card a person wrote to the end of the set. The client mints its ID,
+ * so it can open the new card and a retry of the same card is not a duplicate.
+ */
 export const addFlashcardFn = createServerFn({ method: "POST" })
 	.validator(
 		flashcardItemInputSchema.extend({
@@ -66,9 +71,9 @@ export const addFlashcardFn = createServerFn({ method: "POST" })
 			front: createFlashcardSideFromText(data.front),
 			back: createFlashcardSideFromText(data.back),
 		};
-		const change = await changeFlashcardSet(data, (content) => addFlashcard(content, card));
-		if (!change) throw new Error("The card could not be added.");
-		return change;
+		// Null means this exact card was already added: a retry of a request
+		// whose response was lost.
+		return await changeFlashcardSet(data, (content) => addFlashcard(content, card));
 	});
 
 /**
@@ -82,7 +87,7 @@ export const updateFlashcardFn = createServerFn({ method: "POST" })
 				back: flashcardSideTextSchema.optional(),
 				cardId: workspaceEntryIdSchema,
 				front: flashcardSideTextSchema.optional(),
-				revision: z.string().min(1).max(64),
+				revision: revisionSchema,
 			})
 			.refine((value) => value.front !== undefined || value.back !== undefined, {
 				message: "Provide a new front or back.",
@@ -99,10 +104,12 @@ export const updateFlashcardFn = createServerFn({ method: "POST" })
 	});
 
 export const deleteFlashcardFn = createServerFn({ method: "POST" })
-	.validator(flashcardItemInputSchema.extend({ cardId: workspaceEntryIdSchema }))
+	.validator(
+		flashcardItemInputSchema.extend({ cardId: workspaceEntryIdSchema, revision: revisionSchema }),
+	)
 	.handler(async ({ data }) => {
 		const change = await changeFlashcardSet(data, (content) =>
-			deleteFlashcard(content, data.cardId),
+			deleteFlashcard(content, { cardId: data.cardId, revision: data.revision }),
 		);
 		if (!change) throw new Error("The card could not be deleted.");
 		return change;

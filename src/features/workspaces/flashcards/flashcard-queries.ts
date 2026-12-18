@@ -112,7 +112,8 @@ export function useRecordFlashcardStudyRating(input: {
 	});
 }
 
-type FlashcardSetChange = Awaited<ReturnType<typeof updateFlashcardFn>>;
+/** A change's new item and workspace revision, or null when the set was left as it was. */
+export type FlashcardSetChange = Awaited<ReturnType<typeof updateFlashcardFn>>;
 
 /**
  * Adds, edits, or deletes one card. The server broadcasts the updated item to every
@@ -145,7 +146,8 @@ export function useEditFlashcardSet(input: { itemId: string; workspaceId: string
 	});
 	const deleteCard = useMutation({
 		scope: { id: `flashcard-edit:${input.itemId}` },
-		mutationFn: (cardId: string) => deleteFlashcardFn({ data: { ...input, cardId } }),
+		mutationFn: (card: { cardId: string; revision: string }) =>
+			deleteFlashcardFn({ data: { ...input, ...card } }),
 		onSuccess: applyChange,
 		onError: (error) => toast.error(getErrorMessage(error, "The card could not be deleted.")),
 	});

@@ -68,6 +68,7 @@ describe("flashcard content", () => {
 			).cards[0]?.front,
 		).toEqual(side);
 		expect(() => createFlashcardSideFromText(" \n\n ")).toThrow();
+		expect(() => createFlashcardSideFromText("\u0000 \n\u0000")).toThrow(/cannot be empty/);
 	});
 
 	it("reads a side back as editable text and flags formatting", () => {

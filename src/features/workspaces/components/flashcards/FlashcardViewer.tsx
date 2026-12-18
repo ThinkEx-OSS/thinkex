@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { domAnimation, LazyMotion, m, MotionConfig } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
 	AlertDialog,
@@ -36,6 +36,7 @@ import { useWorkspaceMutationAccess } from "#/features/workspaces/components/wor
 import type { TiptapDocumentJson } from "#/features/workspaces/documents/tiptap-document";
 import {
 	flashcardViewerQueryOptions,
+	type FlashcardSetChange,
 	useEditFlashcardSet,
 	useRecordFlashcardStudyRating,
 	useResetFlashcardStudyProgress,
@@ -77,9 +78,15 @@ interface FlashcardSessionState {
 
 /** A resume this view is waiting to apply once its own change lands. */
 interface PendingFlashcardResume extends FlashcardSessionResume {
+	/** The local change that set this resume; only that change may settle it. */
+	operation: number;
 	/** The set version the change started from; the resume waits for a newer one. */
 	sinceVersion: string;
-	/** The set version whose session this resume applies to. */
+	/**
+	 * The set version whose session this resume applies to. Pinned early to the
+	 * first newer version that fits, then re-pinned to the version the change
+	 * itself produced, in case a collaborator's version landed first.
+	 */
 	appliedAt?: string;
 }
 
@@ -88,13 +95,18 @@ type FlashcardSessionQueue = Omit<FlashcardSessionResume, "cardId">;
 
 interface FlashcardCardEditing {
 	onAdd: (queue: FlashcardSessionQueue) => void;
-	onDelete: (request: FlashcardDeleteRequest) => void;
+	onDelete: (request: FlashcardDeleteRequest & { card: Flashcard }) => void;
 	onEdit: (request: { card: Flashcard; cardNumber: number; queue: FlashcardSessionQueue }) => void;
 }
 
 interface FlashcardCardDialogState {
-	/** The card being edited, with the text its sides opened with. */
-	editing?: { back: string; card: Flashcard; front: string };
+	/**
+	 * For an add: the new card's ID, kept for the dialog's lifetime so a retry
+	 * after a lost response resends the same card instead of a duplicate.
+	 */
+	addCardId?: string;
+	/** The card being edited: the text its sides opened with, and its revision. */
+	editing?: { back: string; cardId: string; front: string; revision: string };
 	queue: FlashcardSessionQueue;
 	target: FlashcardCardDialogTarget;
 }
@@ -128,7 +140,8 @@ export function FlashcardViewer({
 	const [resume, setResume] = useState<PendingFlashcardResume | null>(null);
 	const [cardDialog, setCardDialog] = useState<FlashcardCardDialogState | null>(null);
 	const [deleteRequest, setDeleteRequest] = useState<FlashcardDeleteRequest | null>(null);
-	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+	const [isConfirmingDelete, setIsConfirmingDelete] = useState<{ revision: string } | null>(null);
+	const lastOperation = useRef(0);
 	// Pin a resume to the first version of the set it fits, so the session that
 	// mounts for that version picks it up and later versions start fresh.
 	if (
@@ -140,23 +153,47 @@ export function FlashcardViewer({
 		setResume({ ...resume, appliedAt: item.updatedAt });
 	}
 	const activeResume = resume?.appliedAt === item.updatedAt ? resume : null;
+	const startResume = (next: FlashcardSessionResume) => {
+		lastOperation.current += 1;
+		const operation = lastOperation.current;
+		setResume({ ...next, operation, sinceVersion: item.updatedAt });
+		return operation;
+	};
+	/** `change` is the change's result: its new version, null for no change, undefined on error. */
+	const settleResume = (operation: number, change: FlashcardSetChange | undefined) =>
+		setResume((current) => {
+			if (current?.operation !== operation) return current;
+			if (change) return { ...current, appliedAt: change.item.updatedAt };
+			return current.appliedAt === undefined ? null : current;
+		});
 	const editing = useMemo<FlashcardCardEditing | undefined>(
 		() =>
 			capabilities.canMutateContent
 				? {
-						onAdd: (queue) => setCardDialog({ queue, target: { kind: "add" } }),
+						onAdd: (queue) =>
+							setCardDialog({
+								addCardId: createWorkspaceEntryId("c"),
+								queue,
+								target: { kind: "add" },
+							}),
+						// Revisions are taken as the editor first sees the card, so a save
+						// never waits on hashing and always checks against what was shown.
 						onEdit: ({ card, cardNumber, queue }) => {
 							const front = readFlashcardSideAsText(card.front);
 							const back = readFlashcardSideAsText(card.back);
-							setCardDialog({
-								editing: { back: back.text, card, front: front.text },
-								queue,
-								target: { back, cardNumber, front, kind: "edit" },
-							});
+							void createFlashcardRevision(card).then((revision) =>
+								setCardDialog({
+									editing: { back: back.text, cardId: card.id, front: front.text, revision },
+									queue,
+									target: { back, cardNumber, front, kind: "edit" },
+								}),
+							);
 						},
-						onDelete: (request) => {
-							setDeleteRequest(request);
-							setIsConfirmingDelete(true);
+						onDelete: ({ card, ...request }) => {
+							void createFlashcardRevision(card).then((revision) => {
+								setDeleteRequest(request);
+								setIsConfirmingDelete({ revision });
+							});
 						},
 					}
 				: undefined,
@@ -169,25 +206,29 @@ export function FlashcardViewer({
 				pending={addCard.isPending || updateCard.isPending}
 				target={cardDialog?.target ?? null}
 				onClose={() => setCardDialog(null)}
-				onSubmit={async ({ back, front }) => {
-					if (!cardDialog) return;
-					const { editing: original, queue } = cardDialog;
-					const sinceVersion = item.updatedAt;
-					if (!original) {
-						const cardId = createWorkspaceEntryId("c");
-						setResume({
+				onSubmit={({ back, front }) => {
+					if (!cardDialog || addCard.isPending || updateCard.isPending) return;
+					const { addCardId, editing: original, queue } = cardDialog;
+					if (addCardId) {
+						const operation = startResume({
 							...queue,
-							cardId,
-							cardIds: [...queue.cardIds, cardId],
+							cardId: addCardId,
+							cardIds: [...queue.cardIds, addCardId],
 							flipped: false,
-							sinceVersion,
 						});
 						addCard.mutate(
-							{ back, cardId, front },
-							{ onSuccess: () => setCardDialog(null), onError: () => setResume(null) },
+							{ back, cardId: addCardId, front },
+							{
+								onSuccess: (change) => {
+									setCardDialog(null);
+									settleResume(operation, change);
+								},
+								onError: () => settleResume(operation, undefined),
+							},
 						);
 						return;
 					}
+					if (!original) return;
 					const changes = {
 						...(front === original.front ? {} : { front }),
 						...(back === original.back ? {} : { back }),
@@ -196,22 +237,25 @@ export function FlashcardViewer({
 						setCardDialog(null);
 						return;
 					}
-					const { card } = original;
-					setResume({ ...queue, cardId: card.id, sinceVersion });
+					const operation = startResume({ ...queue, cardId: original.cardId });
 					updateCard.mutate(
-						{ ...changes, cardId: card.id, revision: await createFlashcardRevision(card) },
+						{ ...changes, cardId: original.cardId, revision: original.revision },
 						{
 							onSuccess: (change) => {
 								setCardDialog(null);
-								// The server found nothing to change, so no new version will land.
-								if (!change) setResume(null);
+								settleResume(operation, change);
 							},
-							onError: () => setResume(null),
+							onError: () => settleResume(operation, undefined),
 						},
 					);
 				}}
 			/>
-			<AlertDialog open={isConfirmingDelete} onOpenChange={setIsConfirmingDelete}>
+			<AlertDialog
+				open={isConfirmingDelete !== null}
+				onOpenChange={(open) => {
+					if (!open) setIsConfirmingDelete(null);
+				}}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Delete card {deleteRequest?.cardNumber}?</AlertDialogTitle>
@@ -224,10 +268,17 @@ export function FlashcardViewer({
 						<AlertDialogAction
 							variant="destructive"
 							onClick={() => {
-								setIsConfirmingDelete(false);
-								if (!deleteRequest) return;
-								setResume({ ...deleteRequest.resume, sinceVersion: item.updatedAt });
-								deleteCard.mutate(deleteRequest.cardId, { onError: () => setResume(null) });
+								const confirmed = isConfirmingDelete;
+								setIsConfirmingDelete(null);
+								if (!deleteRequest || !confirmed) return;
+								const operation = startResume(deleteRequest.resume);
+								deleteCard.mutate(
+									{ cardId: deleteRequest.cardId, revision: confirmed.revision },
+									{
+										onSuccess: (change) => settleResume(operation, change),
+										onError: () => settleResume(operation, undefined),
+									},
+								);
 							}}
 						>
 							Delete card
@@ -248,7 +299,9 @@ export function FlashcardViewer({
 				</div>
 			) : (
 				<FlashcardStudySession
-					key={`${item.id}:${item.updatedAt}`}
+					// A resume bound after this version mounted (its broadcast beat the
+					// response) changes the key, remounting the session onto the resume.
+					key={`${item.id}:${item.updatedAt}${activeResume ? `:${activeResume.operation}` : ""}`}
 					cards={data.cards}
 					editing={editing}
 					itemPath={itemPath}
@@ -406,6 +459,7 @@ function FlashcardStudySession({
 			onDelete: () => {
 				if (currentCard === undefined) return;
 				editing.onDelete({
+					card: currentCard,
 					cardId: currentCard.id,
 					cardNumber: sourceCardNumber,
 					resume: getResumeAfterDeleting(currentCard.id, cards, queue, currentIndex),
