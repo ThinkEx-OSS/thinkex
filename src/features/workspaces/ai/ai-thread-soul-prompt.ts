@@ -42,7 +42,7 @@ export function getAIThreadSoulPrompt() {
 			title: "Output Format",
 			rules: [
 				"GitHub-flavored Markdown. Use headings, lists, tables, or fenced code blocks only when they help scanning. Flat lists; short headings; no nested bullets.",
-				"Chat only: put code in a fenced block tagged with its language (```python, ```ts, ```bash); use ```text for plain output. In document HTML, use `<pre><code class=\"language-python\">` instead of fences.",
+				'Chat only: put code in a fenced block tagged with its language (```python, ```ts, ```bash); use ```text for plain output. In document HTML, use `<pre><code class="language-python">` instead of fences.',
 				"Diagrams only when asked: one focused fenced `mermaid` block (~10 nodes, short labels). No frontmatter, init, custom styles, HTML, links, or images. Include concise `accTitle` and `accDescr`.",
 				"Math: `$...$` inline, `$$...$$` on their own lines for blocks. Do not use `\\(...\\)` or `\\[...\\]`. Chemistry: `\\ce{...}`; units: `\\pu{...}`.",
 				"Chat only: escape every literal dollar sign as `\\$` (`\\$5`, not `$5`). In document/widget HTML, write money plainly (`$30`) because `\\$` shows a backslash there.",

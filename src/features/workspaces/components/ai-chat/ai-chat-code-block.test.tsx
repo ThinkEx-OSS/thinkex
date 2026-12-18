@@ -23,15 +23,11 @@ const tokenize = (code: string) => ({
 	bg: "#fff;--shiki-dark-bg:#24292e",
 	fg: "#24292e;--shiki-dark:#e1e4e8",
 	tokens: code.split("\n").map((line) =>
-		line
-			.split(/(?= )/)
-			.map(
-				(content): ThemedToken => ({
-					content,
-					offset: 0,
-					htmlStyle: { color: "#D73A49", "--shiki-dark": "#F97583" },
-				}),
-			),
+		line.split(/(?= )/).map((content): ThemedToken => ({
+			content,
+			offset: 0,
+			htmlStyle: { color: "#D73A49", "--shiki-dark": "#F97583" },
+		})),
 	),
 });
 
