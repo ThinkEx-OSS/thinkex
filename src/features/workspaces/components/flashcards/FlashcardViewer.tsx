@@ -135,10 +135,12 @@ export function FlashcardViewer({
 	const [deleteRequest, setDeleteRequest] = useState<FlashcardDeleteRequest | null>(null);
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState<{ revision: string } | null>(null);
 	const lastOperation = useRef(0);
-	// The cards are read live, so they can be newer than the item version they
-	// were fetched for; only a matching read shows what that version holds.
-	if (data?.version === item.updatedAt) {
-		const pinned = pinPendingResume(resumeState, { cards: data.cards, version: item.updatedAt });
+	if (data) {
+		const pinned = pinPendingResume(resumeState, {
+			cards: data.cards,
+			readVersion: data.version,
+			version: item.updatedAt,
+		});
 		if (pinned !== resumeState) setResumeState(pinned);
 	}
 	const boundResume = resumeState.bound?.version === item.updatedAt ? resumeState.bound : null;

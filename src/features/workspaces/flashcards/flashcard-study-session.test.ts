@@ -162,9 +162,9 @@ describe("binding a resume to the change that set it", () => {
 	});
 
 	it("pins early, then re-binds to the change's own newer version", () => {
-		const pinned = pinPendingResume(started(1), { cards, version: v1 });
+		const pinned = pinPendingResume(started(1), { cards, version: v1, readVersion: v1 });
 		expect(pinned.bound).toEqual({ operation: 1, resume, version: v1 });
-		expect(pinPendingResume(pinned, { cards, version: v1 })).toBe(pinned);
+		expect(pinPendingResume(pinned, { cards, version: v1, readVersion: v1 })).toBe(pinned);
 
 		expect(settlePendingResume(pinned, 1, v2)).toEqual({
 			bound: { operation: 1, resume, version: v2 },
@@ -173,8 +173,8 @@ describe("binding a resume to the change that set it", () => {
 	});
 
 	it("follows on to the change's own version when a collaborator's landed first", () => {
-		const collaborators = pinPendingResume(started(1), { cards, version: v1 });
-		const own = pinPendingResume(collaborators, { cards, version: v2 });
+		const collaborators = pinPendingResume(started(1), { cards, version: v1, readVersion: v1 });
+		const own = pinPendingResume(collaborators, { cards, version: v2, readVersion: v2 });
 
 		expect(own.bound).toEqual({ operation: 1, resume, version: v2 });
 		expect(settlePendingResume(own, 1, v2).bound?.version).toBe(v2);
@@ -186,14 +186,17 @@ describe("binding a resume to the change that set it", () => {
 			pending: { operation: 1, removedCardId: cards[1]!.id, resume, sinceVersion: v0 },
 		};
 
-		expect(pinPendingResume(deleting, { cards, version: v1 })).toBe(deleting);
-		expect(pinPendingResume(deleting, { cards: [cards[0]!], version: v2 }).bound?.version).toBe(v2);
+		expect(pinPendingResume(deleting, { cards, version: v1, readVersion: v1 })).toBe(deleting);
+		expect(
+			pinPendingResume(deleting, { cards: [cards[0]!], version: v2, readVersion: v2 }).bound
+				?.version,
+		).toBe(v2);
 	});
 
 	it("binds a repeated add to the version already showing its card", () => {
 		const repeated = settleRepeatedChange(started(1), 1);
 
-		expect(pinPendingResume(repeated, { cards, version: v0 })).toEqual({
+		expect(pinPendingResume(repeated, { cards, version: v0, readVersion: v0 })).toEqual({
 			bound: { operation: 1, resume, version: v0 },
 			pending: null,
 		});
@@ -201,21 +204,29 @@ describe("binding a resume to the change that set it", () => {
 
 	it("waits for a repeated add's card to arrive, then finishes", () => {
 		const repeated = settleRepeatedChange(started(1), 1);
-		expect(pinPendingResume(repeated, { cards: [cards[1]!], version: v0 })).toBe(repeated);
+		expect(pinPendingResume(repeated, { cards: [cards[1]!], version: v0, readVersion: v0 })).toBe(
+			repeated,
+		);
 
-		const arrived = pinPendingResume(repeated, { cards, version: v1 });
+		const arrived = pinPendingResume(repeated, { cards, version: v1, readVersion: v1 });
 		expect(arrived).toEqual({ bound: { operation: 1, resume, version: v1 }, pending: null });
-		expect(pinPendingResume(arrived, { cards, version: v2 })).toBe(arrived);
+		expect(pinPendingResume(arrived, { cards, version: v2, readVersion: v2 })).toBe(arrived);
 	});
 
 	it("finishes a repeated add that was already pinned early", () => {
-		const pinned = pinPendingResume(started(1), { cards, version: v1 });
+		const pinned = pinPendingResume(started(1), { cards, version: v1, readVersion: v1 });
 
 		expect(settleRepeatedChange(pinned, 1)).toEqual({ bound: pinned.bound, pending: null });
 	});
 
+	it("does not pin to cards read at a newer version than the item", () => {
+		const state = started(1);
+
+		expect(pinPendingResume(state, { cards, readVersion: v2, version: v1 })).toBe(state);
+	});
+
 	it("keeps an early pin that is newer than a late response", () => {
-		const pinned = pinPendingResume(started(1), { cards, version: v2 });
+		const pinned = pinPendingResume(started(1), { cards, version: v2, readVersion: v2 });
 
 		expect(settlePendingResume(pinned, 1, v1).bound?.version).toBe(v2);
 	});
@@ -230,7 +241,9 @@ describe("binding a resume to the change that set it", () => {
 	it("waits for a newer version that contains the card", () => {
 		const state = started(1);
 
-		expect(pinPendingResume(state, { cards, version: v0 })).toBe(state);
-		expect(pinPendingResume(state, { cards: [cards[1]!], version: v1 })).toBe(state);
+		expect(pinPendingResume(state, { cards, version: v0, readVersion: v0 })).toBe(state);
+		expect(pinPendingResume(state, { cards: [cards[1]!], version: v1, readVersion: v1 })).toBe(
+			state,
+		);
 	});
 });

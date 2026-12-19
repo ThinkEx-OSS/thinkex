@@ -133,11 +133,17 @@ export interface FlashcardResumeState {
  */
 export function pinPendingResume(
 	state: FlashcardResumeState,
-	current: { cards: Flashcard[]; version: string },
+	current: {
+		cards: Flashcard[];
+		/** The item version the cards were read at; cards are read live, so it can be newer. */
+		readVersion: string;
+		version: string;
+	},
 ): FlashcardResumeState {
 	const { pending } = state;
 	if (
 		!pending ||
+		current.readVersion !== current.version ||
 		(!pending.repeated && current.version === pending.sinceVersion) ||
 		current.version === pending.pinnedVersion ||
 		!current.cards.some((card) => card.id === pending.resume.cardId) ||
