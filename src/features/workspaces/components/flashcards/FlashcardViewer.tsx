@@ -135,7 +135,9 @@ export function FlashcardViewer({
 	const [deleteRequest, setDeleteRequest] = useState<FlashcardDeleteRequest | null>(null);
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState<{ revision: string } | null>(null);
 	const lastOperation = useRef(0);
-	if (data) {
+	// The cards are read live, so they can be newer than the item version they
+	// were fetched for; only a matching read shows what that version holds.
+	if (data?.version === item.updatedAt) {
 		const pinned = pinPendingResume(resumeState, { cards: data.cards, version: item.updatedAt });
 		if (pinned !== resumeState) setResumeState(pinned);
 	}
