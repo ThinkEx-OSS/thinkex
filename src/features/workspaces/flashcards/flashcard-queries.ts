@@ -1,8 +1,15 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { getErrorMessage } from "#/lib/error-message";
+
+import { workspacePageQueryKey } from "#/features/workspaces/cache-keys";
+import { applyWorkspacePageDeltaToCache } from "#/features/workspaces/cache-page";
 import {
+	addFlashcardFn,
+	deleteFlashcardFn,
 	getFlashcardViewerFn,
+	updateFlashcardFn,
 	recordFlashcardStudyRatingFn,
 	resetFlashcardStudyProgressFn,
 } from "#/features/workspaces/flashcards/flashcard-functions";
@@ -104,6 +111,57 @@ export function useRecordFlashcardStudyRating(input: {
 			toast.error("Your study progress could not be saved.");
 		},
 	});
+}
+
+/** A change's new item and workspace revision, or null when the set was left as it was. */
+export type FlashcardSetChange = Awaited<ReturnType<typeof updateFlashcardFn>>;
+
+/**
+ * Adds, edits, or deletes one card. The server broadcasts the updated item to every
+ * open view; applying it here as well keeps this view from waiting on that.
+ */
+export function useEditFlashcardSet(input: { itemId: string; workspaceId: string }) {
+	const queryClient = useQueryClient();
+	const applyChange = (change: FlashcardSetChange) => {
+		if (!change) return;
+		applyWorkspacePageDeltaToCache(queryClient, {
+			type: "workspace.items.upserted",
+			workspaceId: input.workspaceId,
+			revision: change.revision,
+			items: [change.item],
+		});
+	};
+	const addCard = useMutation({
+		scope: { id: `flashcard-edit:${input.itemId}` },
+		mutationFn: (card: { back: string; cardId: string; front: string }) =>
+			addFlashcardFn({ data: { ...input, ...card } }),
+		onSuccess: (change) => {
+			applyChange(change);
+			// No change means an earlier try already added the card. Its broadcast
+			// may have been missed, so fetch the set rather than trust this view.
+			if (!change) {
+				void queryClient.invalidateQueries({
+					queryKey: workspacePageQueryKey(input.workspaceId),
+				});
+			}
+		},
+		onError: (error) => toast.error(getErrorMessage(error, "The card could not be added.")),
+	});
+	const updateCard = useMutation({
+		scope: { id: `flashcard-edit:${input.itemId}` },
+		mutationFn: (card: { back?: string; cardId: string; front?: string; revision: string }) =>
+			updateFlashcardFn({ data: { ...input, ...card } }),
+		onSuccess: applyChange,
+		onError: (error) => toast.error(getErrorMessage(error, "The card could not be saved.")),
+	});
+	const deleteCard = useMutation({
+		scope: { id: `flashcard-edit:${input.itemId}` },
+		mutationFn: (card: { cardId: string; revision: string }) =>
+			deleteFlashcardFn({ data: { ...input, ...card } }),
+		onSuccess: applyChange,
+		onError: (error) => toast.error(getErrorMessage(error, "The card could not be deleted.")),
+	});
+	return { addCard, deleteCard, updateCard };
 }
 
 function flashcardViewerItemQueryKey(input: { itemId: string; workspaceId: string }) {

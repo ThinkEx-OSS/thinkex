@@ -20,7 +20,11 @@ export async function readFlashcardViewer(input: {
 	return await withDb(async (db) => {
 		await assertCanReadWorkspace(db, input);
 		const [row] = await db
-			.select({ content: workspaceItemContents.content, state: workspaceItemUserStates.state })
+			.select({
+				content: workspaceItemContents.content,
+				state: workspaceItemUserStates.state,
+				updatedAt: workspaceItems.updatedAt,
+			})
 			.from(workspaceItems)
 			.innerJoin(workspaceItemContents, eq(workspaceItems.id, workspaceItemContents.itemId))
 			.leftJoin(
@@ -42,6 +46,8 @@ export async function readFlashcardViewer(input: {
 		return {
 			cards: parseFlashcardSetContent(row.content).cards,
 			studyState: parseFlashcardStudyState(row.state),
+			/** The item's `updatedAt` these cards were read at. */
+			version: row.updatedAt.toISOString(),
 		};
 	});
 }

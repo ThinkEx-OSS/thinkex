@@ -6,7 +6,10 @@ import {
 	type Flashcard,
 } from "#/features/workspaces/flashcards/flashcard-content";
 import {
+	addFlashcard,
 	applyFlashcardEdits,
+	deleteFlashcard,
+	updateFlashcard,
 	flashcardEditSchema,
 } from "#/features/workspaces/flashcards/flashcard-edits";
 
@@ -169,3 +172,71 @@ async function createTargets(...cards: Flashcard[]) {
 	);
 	return { refs, targets };
 }
+
+describe("manual flashcard edits", () => {
+	const set = createFlashcardSetFromHtml([
+		{ front: "<p>A</p>", back: "<p>1</p>" },
+		{ front: "<p>B</p>", back: "<p>2</p>" },
+	]);
+	const [first, second] = set.cards;
+
+	it("appends a card, and treats resending the same card as already done", () => {
+		const card = { id: "c_newcard1", front: first!.front, back: first!.back };
+		const added = addFlashcard(set, card);
+
+		expect(added.cards.map((entry) => entry.id)).toEqual([first!.id, second!.id, card.id]);
+		expect(addFlashcard(added, { ...card })).toBe(added);
+		expect(() => addFlashcard(added, { ...card, back: second!.back })).toThrow(/already added/);
+	});
+
+	it("rewrites only the sides given and keeps the card's ID", async () => {
+		const revision = await createFlashcardRevision(second!);
+		const updated = await updateFlashcard(set, {
+			cardId: second!.id,
+			revision,
+			sides: { back: first!.back },
+		});
+
+		expect(updated.cards[1]).toEqual({ id: second!.id, front: second!.front, back: first!.back });
+		expect(updated.cards[0]).toBe(first);
+		await expect(
+			updateFlashcard(set, { cardId: "c_missing1", revision, sides: { back: first!.back } }),
+		).rejects.toThrow(/no longer in this set/);
+	});
+
+	it("refuses an edit or delete made from a stale copy of the card", async () => {
+		const seen = await createFlashcardRevision(second!);
+		const changedByOthers = await updateFlashcard(set, {
+			cardId: second!.id,
+			revision: seen,
+			sides: { front: first!.front },
+		});
+
+		await expect(
+			updateFlashcard(changedByOthers, {
+				cardId: second!.id,
+				revision: seen,
+				sides: { back: first!.back },
+			}),
+		).rejects.toThrow(/changed this card in the meantime/);
+		await expect(
+			deleteFlashcard(changedByOthers, { cardId: second!.id, revision: seen }),
+		).rejects.toThrow(/changed this card in the meantime/);
+	});
+
+	it("deletes a card but never the last one", async () => {
+		const deleted = await deleteFlashcard(set, {
+			cardId: first!.id,
+			revision: await createFlashcardRevision(first!),
+		});
+		const secondRevision = await createFlashcardRevision(second!);
+
+		expect(deleted.cards.map((card) => card.id)).toEqual([second!.id]);
+		await expect(
+			deleteFlashcard(deleted, { cardId: first!.id, revision: secondRevision }),
+		).rejects.toThrow(/no longer in this set/);
+		await expect(
+			deleteFlashcard(deleted, { cardId: second!.id, revision: secondRevision }),
+		).rejects.toThrow(/at least one card/);
+	});
+});

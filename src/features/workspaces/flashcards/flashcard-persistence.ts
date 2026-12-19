@@ -93,5 +93,5 @@ export async function updateFlashcardSet<T>(
 			items: [command.item],
 		});
 	}
-	return command.result;
+	return command;
 }

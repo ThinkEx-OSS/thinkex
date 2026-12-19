@@ -114,6 +114,7 @@ describe("AI chat message response citations", () => {
 				{ back: side, front: side, id: cardId },
 			],
 			studyState: createEmptyFlashcardStudyState(),
+			version: flashcardItem.updatedAt,
 		});
 		const html = renderMessage(`Claim <citation ref="refcard1/${cardId}"></citation>`, {
 			items: [flashcardItem],
