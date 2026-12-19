@@ -115,6 +115,12 @@ export interface FlashcardResumeState {
 		/** A deletion's card: a version still holding it is not the deletion's. */
 		removedCardId?: string;
 		resume: FlashcardSessionResume;
+		/**
+		 * Set when the change succeeded without a version of its own (a retried
+		 * add): the first version that holds its card, even the current one,
+		 * finishes it.
+		 */
+		repeated?: boolean;
 		sinceVersion: string;
 	} | null;
 }
@@ -132,7 +138,7 @@ export function pinPendingResume(
 	const { pending } = state;
 	if (
 		!pending ||
-		current.version === pending.sinceVersion ||
+		(!pending.repeated && current.version === pending.sinceVersion) ||
 		current.version === pending.pinnedVersion ||
 		!current.cards.some((card) => card.id === pending.resume.cardId) ||
 		current.cards.some((card) => card.id === pending.removedCardId)
@@ -141,8 +147,23 @@ export function pinPendingResume(
 	}
 	return {
 		bound: { operation: pending.operation, resume: pending.resume, version: current.version },
-		pending: { ...pending, pinnedVersion: current.version },
+		pending: pending.repeated ? null : { ...pending, pinnedVersion: current.version },
 	};
+}
+
+/**
+ * Settles a change the server found already made: a retry whose first try
+ * landed but whose response was lost. Its card may not have reached this view
+ * yet, so the resume waits for the first version that holds it.
+ */
+export function settleRepeatedChange(
+	state: FlashcardResumeState,
+	operation: number,
+): FlashcardResumeState {
+	const { pending } = state;
+	if (pending?.operation !== operation) return state;
+	if (pending.pinnedVersion !== undefined) return { ...state, pending: null };
+	return { ...state, pending: { ...pending, repeated: true } };
 }
 
 /**

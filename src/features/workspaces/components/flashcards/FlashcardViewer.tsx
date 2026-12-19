@@ -52,6 +52,7 @@ import {
 	pinPendingResume,
 	resumeFlashcardStudyQueue,
 	settlePendingResume,
+	settleRepeatedChange,
 	type FlashcardResumeState,
 	type FlashcardSessionResume,
 	type FlashcardStudyMode,
@@ -208,12 +209,9 @@ export function FlashcardViewer({
 							{
 								onSuccess: (change) => {
 									setCardDialog(null);
-									// No change means an earlier try already added the card. If
-									// this view has not seen it yet, the set is being refetched:
-									// the resume stays pending until that version arrives.
-									if (change || data?.cards.some((card) => card.id === addCardId)) {
-										settleResume(operation, change);
-									}
+									// No change means an earlier try already added the card.
+									if (change) settleResume(operation, change);
+									else setResumeState((current) => settleRepeatedChange(current, operation));
 								},
 								onError: () => settleResume(operation, undefined),
 							},

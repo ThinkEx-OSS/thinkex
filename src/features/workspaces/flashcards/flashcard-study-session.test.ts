@@ -7,6 +7,7 @@ import {
 	pinPendingResume,
 	resumeFlashcardStudyQueue,
 	settlePendingResume,
+	settleRepeatedChange,
 	type FlashcardResumeState,
 } from "#/features/workspaces/flashcards/flashcard-study-session";
 import type { FlashcardStudyState } from "#/features/workspaces/flashcards/flashcard-study-state";
@@ -187,6 +188,30 @@ describe("binding a resume to the change that set it", () => {
 
 		expect(pinPendingResume(deleting, { cards, version: v1 })).toBe(deleting);
 		expect(pinPendingResume(deleting, { cards: [cards[0]!], version: v2 }).bound?.version).toBe(v2);
+	});
+
+	it("binds a repeated add to the version already showing its card", () => {
+		const repeated = settleRepeatedChange(started(1), 1);
+
+		expect(pinPendingResume(repeated, { cards, version: v0 })).toEqual({
+			bound: { operation: 1, resume, version: v0 },
+			pending: null,
+		});
+	});
+
+	it("waits for a repeated add's card to arrive, then finishes", () => {
+		const repeated = settleRepeatedChange(started(1), 1);
+		expect(pinPendingResume(repeated, { cards: [cards[1]!], version: v0 })).toBe(repeated);
+
+		const arrived = pinPendingResume(repeated, { cards, version: v1 });
+		expect(arrived).toEqual({ bound: { operation: 1, resume, version: v1 }, pending: null });
+		expect(pinPendingResume(arrived, { cards, version: v2 })).toBe(arrived);
+	});
+
+	it("finishes a repeated add that was already pinned early", () => {
+		const pinned = pinPendingResume(started(1), { cards, version: v1 });
+
+		expect(settleRepeatedChange(pinned, 1)).toEqual({ bound: pinned.bound, pending: null });
 	});
 
 	it("keeps an early pin that is newer than a late response", () => {
