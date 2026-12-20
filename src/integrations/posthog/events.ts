@@ -157,6 +157,13 @@ export interface PostHogEventPropertiesByName {
 		source: "ai_allowance_notice" | "ai_model_picker";
 	};
 	/**
+	 * A starter prompt was put into the composer. Counted at the pick, not the
+	 * send, so prompts people reach for but then rewrite still show up.
+	 */
+	ai_starter_prompt_picked: {
+		prompt_id: string;
+	};
+	/**
 	 * The end of the funnel. Stripe knows the revenue; only this knows which wall
 	 * it came from, via a PostHog funnel back to the click.
 	 */
@@ -185,7 +192,8 @@ export type PostHogClientEventName =
 	| "workspace_export_too_large"
 	| "auth_started"
 	| "upgrade_prompt_clicked"
-	| "upgrade_checkout_started";
+	| "upgrade_checkout_started"
+	| "ai_starter_prompt_picked";
 export type PostHogServerEventName = Exclude<PostHogEventName, PostHogClientEventName>;
 
 export function buildWorkspaceCreatedEventProperties(

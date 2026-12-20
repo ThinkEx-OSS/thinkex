@@ -7,10 +7,12 @@ import { LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import type { HTMLMotionProps } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import ThinkExLogo from "#/components/ThinkExLogo";
 import { Button } from "#/components/ui/button";
 import { Bubble, BubbleContent } from "#/components/ui/bubble";
 import { Message, MessageContent } from "#/components/ui/message";
+import AiChatEmptyState, {
+	isAiChatEmptyStateVisible,
+} from "#/features/workspaces/components/ai-chat/AiChatEmptyState";
 import { AiChatAssistantPending } from "#/features/workspaces/components/ai-chat/AiChatAssistantPending";
 import {
 	AiChatTranscriptItem,
@@ -87,6 +89,8 @@ interface AiChatMessageListProps {
 	assistantError?: AiChatAssistantErrorState | null;
 	/** The message currently loaded into the composer for editing, dimmed here. */
 	editingMessageId?: string;
+	/** Interactive content under the empty-chat logo, e.g. starter prompts. */
+	emptyStateContent?: ReactNode;
 	messages: AiChatMessage[];
 	/** Present only while an edit could start; offered on the latest user message. */
 	onEditMessage?: (message: AiChatMessage) => void;
@@ -101,6 +105,7 @@ export default function AiChatMessageList({
 	anchorMessageId,
 	assistantError,
 	editingMessageId,
+	emptyStateContent,
 	messages,
 	onEditMessage,
 	onRegenerateLastResponse,
@@ -117,7 +122,10 @@ export default function AiChatMessageList({
 	const listRef = useRef<HTMLDivElement>(null);
 	const shouldReduceMotion = useReducedMotion();
 	const [selectedText, setSelectedText] = useState<SelectedText | null>(null);
-	const showEmptyState = rows.length === 0 && !assistantError;
+	const showEmptyState = isAiChatEmptyStateVisible({
+		hasAssistantError: Boolean(assistantError),
+		rowCount: rows.length,
+	});
 
 	useEffect(() => {
 		const updateSelection = () => {
@@ -133,14 +141,7 @@ export default function AiChatMessageList({
 
 	return (
 		<div ref={listRef} className="relative min-h-0 flex-1">
-			{showEmptyState ? (
-				<div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-					<div className="flex flex-col items-center justify-center gap-3">
-						<ThinkExLogo size={32} />
-						<p className="text-sm text-muted-foreground">Start a new chat</p>
-					</div>
-				</div>
-			) : null}
+			{showEmptyState ? <AiChatEmptyState>{emptyStateContent}</AiChatEmptyState> : null}
 			<AiChatTranscriptScroller
 				anchorMessageId={anchorMessageId ?? undefined}
 				busy={isStreamActive}
