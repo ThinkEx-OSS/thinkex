@@ -1,7 +1,8 @@
 import { generateId } from "ai";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { capturePostHogClientEvent } from "#/integrations/posthog/provider";
 import { WORKSPACE_AI_CHAT_ATTACHMENT_POLICY } from "#/features/workspaces/ai/chat-attachment-policy";
 
 import type { PromptInputMessage } from "#/features/workspaces/components/ai-chat/ai-chat-prompt-input";
@@ -16,6 +17,14 @@ import type {
 } from "#/features/workspaces/components/ai-chat/types";
 import { canDrainQueuedMessage } from "#/features/workspaces/components/ai-chat/ai-chat-queue-drain";
 import AiChatQuestionCard from "#/features/workspaces/components/ai-chat/AiChatQuestionCard";
+import AiChatStarterPrompts from "#/features/workspaces/components/ai-chat/AiChatStarterPrompts";
+import {
+	type AiChatStarterPrompt,
+	focusAiChatComposerAtEnd,
+	pickAiChatStarterPrompt,
+	shouldShowAiChatStarterPrompts,
+	typeIntoAiChatComposer,
+} from "#/features/workspaces/components/ai-chat/ai-chat-starter-prompts";
 import {
 	formatQuestionAnswerText,
 	getPendingQuestions,
@@ -79,6 +88,8 @@ export default function AiChatThreadView({
 		previousDraft: string;
 	} | null>(null);
 	const setDraftText = useWorkspaceAiComposerDraftStore((state) => state.setText);
+	const draftText = useWorkspaceAiComposerDraftStore((state) => state.textByThreadId[threadId]);
+	const composerRailRef = useRef<HTMLDivElement>(null);
 	const startEditing = (message: AiChatMessage) => {
 		const text = message.parts
 			.flatMap((part) => (part.type === "text" ? part.text : []))
@@ -284,6 +295,19 @@ export default function AiChatThreadView({
 		pauseQueue(threadId);
 		void stopGeneration();
 	};
+	// A starter prompt lands in the composer rather than sending, so staged
+	// files and quotes ride along and the user can finish a template prompt.
+	const pickStarterPrompt = (prompt: AiChatStarterPrompt) => {
+		pickAiChatStarterPrompt(prompt, {
+			// After the draft renders into the textarea, so the caret lands at the end.
+			focusComposerAtEnd: () =>
+				requestAnimationFrame(() => focusAiChatComposerAtEnd(composerRailRef.current)),
+			recordPick: (promptId) =>
+				capturePostHogClientEvent("ai_starter_prompt_picked", { prompt_id: promptId }),
+			setDraft: (text) => setDraftText(threadId, text),
+			typeIntoComposer: (text) => typeIntoAiChatComposer(composerRailRef.current, text),
+		});
+	};
 	const handleSendNow = (entryId: string) => {
 		moveQueueEntryToHead(threadId, entryId);
 		resumeQueue(threadId);
@@ -297,6 +321,11 @@ export default function AiChatThreadView({
 					anchorMessageId={scrollAnchorMessageId}
 					assistantError={assistantError}
 					editingMessageId={editing?.messageId}
+					emptyStateContent={
+						shouldShowAiChatStarterPrompts({ draftText, hasQueuedMessage: Boolean(queueHead) }) ? (
+							<AiChatStarterPrompts context={context} onPick={pickStarterPrompt} />
+						) : undefined
+					}
 					messages={messages}
 					presentation={presentation}
 					sentMessageAnimationId={sentMessageAnimationId}
@@ -310,7 +339,7 @@ export default function AiChatThreadView({
 			</AiChatLiveActivityProvider>
 
 			<div className="px-3 pb-3">
-				<div className={aiChatComposerRailClassName}>
+				<div ref={composerRailRef} className={aiChatComposerRailClassName}>
 					{pendingQuestions ? (
 						<AiChatQuestionCard
 							disabled={!canSend}
