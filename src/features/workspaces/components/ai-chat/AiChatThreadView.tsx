@@ -21,6 +21,7 @@ import AiChatStarterPrompts from "#/features/workspaces/components/ai-chat/AiCha
 import {
 	type AiChatStarterPrompt,
 	focusAiChatComposerAtEnd,
+	pickAiChatStarterPrompt,
 	shouldShowAiChatStarterPrompts,
 	typeIntoAiChatComposer,
 } from "#/features/workspaces/components/ai-chat/ai-chat-starter-prompts";
@@ -296,16 +297,16 @@ export default function AiChatThreadView({
 	};
 	// A starter prompt lands in the composer rather than sending, so staged
 	// files and quotes ride along and the user can finish a template prompt.
-	// Typed in natively when possible so Cmd/Ctrl+Z takes it back out and the
-	// starter prompts return.
 	const pickStarterPrompt = (prompt: AiChatStarterPrompt) => {
-		capturePostHogClientEvent("ai_starter_prompt_picked", { prompt_id: prompt.id });
-		if (typeIntoAiChatComposer(composerRailRef.current, prompt.prompt)) {
-			return;
-		}
-		setDraftText(threadId, prompt.prompt);
-		// After the draft renders into the textarea, so the caret lands at the end.
-		requestAnimationFrame(() => focusAiChatComposerAtEnd(composerRailRef.current));
+		pickAiChatStarterPrompt(prompt, {
+			// After the draft renders into the textarea, so the caret lands at the end.
+			focusComposerAtEnd: () =>
+				requestAnimationFrame(() => focusAiChatComposerAtEnd(composerRailRef.current)),
+			recordPick: (promptId) =>
+				capturePostHogClientEvent("ai_starter_prompt_picked", { prompt_id: promptId }),
+			setDraft: (text) => setDraftText(threadId, text),
+			typeIntoComposer: (text) => typeIntoAiChatComposer(composerRailRef.current, text),
+		});
 	};
 	const handleSendNow = (entryId: string) => {
 		moveQueueEntryToHead(threadId, entryId);

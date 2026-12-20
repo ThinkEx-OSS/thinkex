@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	AI_CHAT_COMPOSER_TEXTAREA_SELECTOR,
 	focusAiChatComposerAtEnd,
+	type AiChatComposerTypeResult,
 	getAiChatStarterPrompts,
+	pickAiChatStarterPrompt,
 	shouldShowAiChatStarterPrompts,
 	typeIntoAiChatComposer,
 } from "#/features/workspaces/components/ai-chat/ai-chat-starter-prompts";
@@ -220,6 +222,40 @@ describe("getAiChatStarterPrompts", () => {
 			expect(prompt).toBe(`Summarize "${"x".repeat(39)}…".`);
 		});
 
+		it("does not split an emoji at the cut", () => {
+			// U+1F4DA is a surrogate pair; a UTF-16 slice at 39 would keep only
+			// its high half and render as a replacement character.
+			const name = `${"a".repeat(38)}📚📚b`; // 41 characters
+			const prompt = selectOne("document", name).prompts[0]?.prompt;
+
+			expect(prompt).toBe(`Summarize "${"a".repeat(38)}📚…".`);
+			expect(prompt).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+		});
+
+		it("keeps a joined emoji whole at the cut", () => {
+			const family = "👩‍👩‍👧"; // three people joined by zero-width joiners
+			const name = `${"a".repeat(38)}${family}bc`; // 41 characters
+
+			expect(selectOne("document", name).prompts[0]?.prompt).toBe(
+				`Summarize "${"a".repeat(38)}${family}…".`,
+			);
+		});
+
+		it("keeps a letter with combining marks whole at the cut", () => {
+			const accented = "e\u0301"; // é as e + combining acute
+			const name = `${"a".repeat(38)}${accented}bc`; // 41 characters
+
+			expect(selectOne("document", name).prompts[0]?.prompt).toBe(
+				`Summarize "${"a".repeat(38)}${accented}…".`,
+			);
+		});
+
+		it("counts characters as people see them, not UTF-16 units", () => {
+			// 40 emoji are 80 UTF-16 units but 40 characters: within the limit.
+			const name = "📚".repeat(40);
+			expect(selectOne("document", name).prompts[0]?.prompt).toBe(`Summarize "${name}".`);
+		});
+
 		it("does not leave a space before the ellipsis", () => {
 			const prompt = selectOne("document", `${"a".repeat(38)} bcd`).prompts[0]?.prompt;
 			expect(prompt).toBe(`Summarize "${"a".repeat(38)}…".`);
@@ -410,7 +446,7 @@ describe("typeIntoAiChatComposer", () => {
 	it("inserts through the browser's editing command so the pick is undoable", () => {
 		const { container, execCommand, querySelector, textarea } = fakeComposer();
 
-		expect(typeIntoAiChatComposer(container, 'Summarize "Notes".')).toBe(true);
+		expect(typeIntoAiChatComposer(container, 'Summarize "Notes".')).toBe("typed");
 		expect(querySelector).toHaveBeenCalledWith(AI_CHAT_COMPOSER_TEXTAREA_SELECTOR);
 		expect(execCommand).toHaveBeenCalledExactlyOnceWith("insertText", false, 'Summarize "Notes".');
 		expect(textarea.focus).toHaveBeenCalledOnce();
@@ -436,67 +472,95 @@ describe("typeIntoAiChatComposer", () => {
 		expect(execCommand).toHaveBeenCalledWith("insertText", false, "Teach me about ");
 	});
 
-	it("reports failure when the browser refuses the command, so the caller falls back", () => {
+	it("reports unavailable when the browser refuses the command, so the caller falls back", () => {
 		const { container } = fakeComposer({ execCommand: vi.fn(() => false) });
-		expect(typeIntoAiChatComposer(container, "x")).toBe(false);
+		expect(typeIntoAiChatComposer(container, "x")).toBe("unavailable");
 	});
 
-	it("reports failure when the command throws", () => {
+	it("reports unavailable when the command throws", () => {
 		const { container } = fakeComposer({
 			execCommand: vi.fn(() => {
 				throw new Error("unsupported");
 			}),
 		});
-		expect(typeIntoAiChatComposer(container, "x")).toBe(false);
+		expect(typeIntoAiChatComposer(container, "x")).toBe("unavailable");
 	});
 
-	it("does not touch a read-only composer (dictation running)", () => {
+	it("reports a read-only composer (dictation running) as blocked and leaves it alone", () => {
 		const { container, execCommand, textarea } = fakeComposer({ readOnly: true });
 
-		expect(typeIntoAiChatComposer(container, "x")).toBe(false);
+		expect(typeIntoAiChatComposer(container, "x")).toBe("blocked");
 		expect(execCommand).not.toHaveBeenCalled();
 		expect(textarea.focus).not.toHaveBeenCalled();
 	});
 
-	it("does not touch a disabled composer", () => {
+	it("reports a disabled composer as blocked and leaves it alone", () => {
 		const { container, execCommand } = fakeComposer({ disabled: true });
 
-		expect(typeIntoAiChatComposer(container, "x")).toBe(false);
+		expect(typeIntoAiChatComposer(container, "x")).toBe("blocked");
 		expect(execCommand).not.toHaveBeenCalled();
 	});
 
-	it("reports failure when the composer is not rendered or the panel unmounted", () => {
+	it("reports unavailable when the composer is not rendered or the panel unmounted", () => {
 		const { container, querySelector } = fakeComposer();
 		querySelector.mockReturnValue(null);
 
-		expect(typeIntoAiChatComposer(container, "x")).toBe(false);
-		expect(typeIntoAiChatComposer(null, "x")).toBe(false);
-		expect(typeIntoAiChatComposer(undefined, "x")).toBe(false);
+		expect(typeIntoAiChatComposer(container, "x")).toBe("unavailable");
+		expect(typeIntoAiChatComposer(null, "x")).toBe("unavailable");
+		expect(typeIntoAiChatComposer(undefined, "x")).toBe("unavailable");
 	});
 });
 
-describe("starter prompt pick wiring", () => {
-	// The thread view can't render under Node (its imports reach the Workers
-	// runtime), so pin the order that makes undo work: try the native insert
-	// first and only set the draft through state when it failed.
-	const source = readFileSync(new URL("./AiChatThreadView.tsx", import.meta.url), "utf8");
-	const handler = source.slice(
-		source.indexOf("const pickStarterPrompt"),
-		source.indexOf("const handleSendNow"),
-	);
+describe("pickAiChatStarterPrompt", () => {
+	const prompt = { id: "teach-topic", label: "Teach me a topic", prompt: "Teach me about " };
 
-	it("types natively before any state write", () => {
-		const typed = handler.indexOf("typeIntoAiChatComposer(");
-		const stateWrite = handler.indexOf("setDraftText(");
+	function effects(typeResult: AiChatComposerTypeResult) {
+		return {
+			focusComposerAtEnd: vi.fn(),
+			recordPick: vi.fn(),
+			setDraft: vi.fn(),
+			typeIntoComposer: vi.fn((_text: string) => typeResult),
+		};
+	}
 
-		expect(typed).toBeGreaterThan(-1);
-		expect(stateWrite).toBeGreaterThan(typed);
-		expect(handler).toMatch(/if \(typeIntoAiChatComposer\([^)]*\)\) \{\s*return;\s*\}/);
+	it("types the prompt natively and records the pick, leaving state alone", () => {
+		const fx = effects("typed");
+
+		expect(pickAiChatStarterPrompt(prompt, fx)).toBe("typed");
+		expect(fx.typeIntoComposer).toHaveBeenCalledExactlyOnceWith("Teach me about ");
+		expect(fx.recordPick).toHaveBeenCalledExactlyOnceWith("teach-topic");
+		// A state write after a native insert would leave the undo stack out of
+		// step with the box.
+		expect(fx.setDraft).not.toHaveBeenCalled();
+		expect(fx.focusComposerAtEnd).not.toHaveBeenCalled();
 	});
 
-	it("records the pick on both paths", () => {
-		expect(handler.indexOf("capturePostHogClientEvent(")).toBeLessThan(
-			handler.indexOf("typeIntoAiChatComposer("),
+	it("falls back to the draft store and focuses when the browser refuses the insert", () => {
+		const fx = effects("unavailable");
+
+		expect(pickAiChatStarterPrompt(prompt, fx)).toBe("unavailable");
+		expect(fx.setDraft).toHaveBeenCalledExactlyOnceWith("Teach me about ");
+		expect(fx.focusComposerAtEnd).toHaveBeenCalledOnce();
+		expect(fx.recordPick).toHaveBeenCalledExactlyOnceWith("teach-topic");
+	});
+
+	it("tries the native insert before falling back", () => {
+		const fx = effects("unavailable");
+
+		pickAiChatStarterPrompt(prompt, fx);
+
+		expect(fx.typeIntoComposer.mock.invocationCallOrder[0]).toBeLessThan(
+			fx.setDraft.mock.invocationCallOrder[0]!,
 		);
+	});
+
+	it("does nothing while dictation owns the draft, so the pick cannot be overwritten", () => {
+		const fx = effects("blocked");
+
+		expect(pickAiChatStarterPrompt(prompt, fx)).toBe("blocked");
+		expect(fx.setDraft).not.toHaveBeenCalled();
+		expect(fx.focusComposerAtEnd).not.toHaveBeenCalled();
+		// Nothing landed, so nothing is counted as picked.
+		expect(fx.recordPick).not.toHaveBeenCalled();
 	});
 });

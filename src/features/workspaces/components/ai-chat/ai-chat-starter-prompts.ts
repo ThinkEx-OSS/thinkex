@@ -246,6 +246,16 @@ export function focusAiChatComposerAtEnd(
 }
 
 /**
+ * What happened to a picked prompt:
+ * - `typed`: it went in through the browser's editing command (undoable).
+ * - `blocked`: the composer is read-only or disabled — dictation owns the
+ *   draft and would overwrite anything written now — so leave it alone.
+ * - `unavailable`: no composer, or the browser refused the edit; the caller
+ *   may set the draft through state instead.
+ */
+export type AiChatComposerTypeResult = "blocked" | "typed" | "unavailable";
+
+/**
  * Type a picked prompt into the composer the way the user would, so it lands
  * on the textarea's native undo stack: Cmd/Ctrl+Z takes it back out (and the
  * starter prompts reappear), Cmd/Ctrl+Shift+Z puts it back. Setting the draft
@@ -256,35 +266,84 @@ export function focusAiChatComposerAtEnd(
  * textarea's onChange into the draft store like a keystroke.
  *
  * `execCommand` is deprecated but remains the only way to edit a text field
- * through the browser's undo history. Returns false when the composer is
- * missing or the browser refused the edit (e.g. read-only during dictation);
- * the caller then falls back to setting the draft directly.
+ * through the browser's undo history.
  */
 export function typeIntoAiChatComposer(
 	container: Pick<Element, "querySelector"> | null | undefined,
 	text: string,
-) {
+): AiChatComposerTypeResult {
 	const textarea = container?.querySelector<HTMLTextAreaElement>(
 		AI_CHAT_COMPOSER_TEXTAREA_SELECTOR,
 	);
 
-	if (!textarea || textarea.readOnly || textarea.disabled) {
-		return false;
+	if (!textarea) {
+		return "unavailable";
+	}
+
+	if (textarea.readOnly || textarea.disabled) {
+		return "blocked";
 	}
 
 	textarea.focus();
 	textarea.setSelectionRange(0, textarea.value.length);
 
 	try {
-		return textarea.ownerDocument.execCommand("insertText", false, text);
+		return textarea.ownerDocument.execCommand("insertText", false, text) ? "typed" : "unavailable";
 	} catch {
-		return false;
+		return "unavailable";
 	}
+}
+
+/**
+ * Put a picked starter prompt into the composer. Typed in natively when
+ * possible so Cmd/Ctrl+Z takes it back out and the prompts return; set through
+ * state when the browser won't; skipped entirely while dictation owns the
+ * draft (its next result rewrites the box from the text it captured at start,
+ * so a pick then would silently vanish). Only a pick that lands is recorded.
+ */
+export function pickAiChatStarterPrompt(
+	prompt: AiChatStarterPrompt,
+	effects: {
+		focusComposerAtEnd: () => void;
+		recordPick: (promptId: string) => void;
+		setDraft: (text: string) => void;
+		typeIntoComposer: (text: string) => AiChatComposerTypeResult;
+	},
+): AiChatComposerTypeResult {
+	const result = effects.typeIntoComposer(prompt.prompt);
+
+	if (result === "blocked") {
+		return result;
+	}
+
+	effects.recordPick(prompt.id);
+
+	if (result === "unavailable") {
+		effects.setDraft(prompt.prompt);
+		effects.focusComposerAtEnd();
+	}
+
+	return result;
 }
 
 /** Matches the `name` AiChatPromptInput gives its textarea. */
 export const AI_CHAT_COMPOSER_TEXTAREA_SELECTOR = 'textarea[name="message"]';
 
+let graphemeSegmenter: Intl.Segmenter | undefined;
+
+/**
+ * Cut by user-perceived characters, so an emoji (a surrogate pair, or several
+ * code points joined into one glyph) or a letter with combining marks is
+ * never split into a broken character at the cut.
+ */
 function truncateName(name: string) {
-	return name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1).trimEnd()}…` : name;
+	graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+	const graphemes = Array.from(graphemeSegmenter.segment(name), ({ segment }) => segment);
+
+	return graphemes.length > MAX_NAME_LENGTH
+		? `${graphemes
+				.slice(0, MAX_NAME_LENGTH - 1)
+				.join("")
+				.trimEnd()}…`
+		: name;
 }
